@@ -99,6 +99,20 @@ pub fn window_ready(app: AppHandle) {
     show(&app);
 }
 
+/// Pokazuje powód, dla którego aplikacja nie może wystartować. Bez tego
+/// po prostu by zniknęła, bo wersja wydaniowa nie ma konsoli.
+pub fn fatal(message: &str) {
+    eprintln!("{message}");
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (message, title) = (wide(message), wide("Wrapped llama"));
+        // SAFETY: oba napisy kończą się zerem i żyją do końca wywołania.
+        unsafe { MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), MB_ICONERROR) };
+    }
+}
+
 #[cfg(windows)]
 mod title_bar {
     use tauri::WebviewWindow;

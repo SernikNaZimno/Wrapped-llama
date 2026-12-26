@@ -407,9 +407,11 @@ text_column!(Role, Status);
 mod tests {
     use super::*;
 
-    fn db() -> (Db, tempfile::TempDir) {
+    /// Folder stoi pierwszy, bo zmienne znikają od końca: najpierw zamyka się baza, potem znika folder.
+    fn db() -> (tempfile::TempDir, Db) {
         let dir = tempfile::tempdir().unwrap();
-        (Db::open(&dir.path().join("czaty.db")).unwrap(), dir)
+        let db = Db::open(&dir.path().join("czaty.db")).unwrap();
+        (dir, db)
     }
 
     fn titles(chats: &[ChatSummary]) -> Vec<&str> {
@@ -426,7 +428,7 @@ mod tests {
 
     #[test]
     fn wiadomosci_wracaja_w_kolejnosci_z_wszystkimi_polami() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("Pytanie", "qwen", 1).unwrap();
         let question = db.add_user_message(chat.id, "Co widać?", &[], 2).unwrap();
         let mut answer = db.start_reply(chat.id, "qwen", 3).unwrap();
@@ -442,7 +444,7 @@ mod tests {
 
     #[test]
     fn lista_jest_od_najnowszego_a_nowa_wiadomosc_przesuwa_czat_na_gore() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let first = db.create_chat("pierwszy", "m", 1).unwrap();
         db.create_chat("drugi", "m", 2).unwrap();
         assert_eq!(titles(&db.list_chats("").unwrap()), ["drugi", "pierwszy"]);
@@ -455,7 +457,7 @@ mod tests {
 
     #[test]
     fn zmiana_nazwy_i_modelu() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("stary", "a", 1).unwrap();
         db.rename_chat(chat.id, "nowy").unwrap();
         db.set_chat_model(chat.id, "b").unwrap();
@@ -468,7 +470,7 @@ mod tests {
 
     #[test]
     fn usuniecie_czatu_zabiera_wiadomosci_obrazy_i_wpisy_wyszukiwarki() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("Wakacje", "m", 1).unwrap();
         let image = NewImage { mime: "image/png".into(), data: vec![1, 2, 3] };
         let message = db.add_user_message(chat.id, "zdjęcie plaży", &[image], 2).unwrap();
@@ -485,7 +487,7 @@ mod tests {
 
     #[test]
     fn szuka_w_tytulach_pytaniach_i_odpowiedziach() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let a = db.create_chat("Żółw błotny", "m", 1).unwrap();
         db.add_user_message(a.id, "Co jedzą gady?", &[], 2).unwrap();
         reply(&db, a.id, "Głównie Świeże rośliny.", 3);
@@ -500,7 +502,7 @@ mod tests {
 
     #[test]
     fn znaki_specjalne_w_wyszukiwarce_nie_psuja_zapytania() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         db.create_chat("Błąd w C++ (std::map)", "m", 1).unwrap();
         for query in ["\"", "*", "-", "std::map", "c++", "(map)", "a\" OR \"b", "body:x", "'"] {
             db.list_chats(query).unwrap_or_else(|error| panic!("{query:?}: {error}"));
@@ -531,7 +533,7 @@ mod tests {
 
     #[test]
     fn historia_dla_modelu_ma_obrazy_i_pomija_puste_odpowiedzi() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("t", "m", 1).unwrap();
         let image = NewImage { mime: "image/jpeg".into(), data: vec![9, 8] };
         db.add_user_message(chat.id, "co to?", &[image], 2).unwrap();
@@ -552,7 +554,7 @@ mod tests {
 
     #[test]
     fn ponowienie_usuwa_tylko_ostatnia_odpowiedz() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("t", "m", 1).unwrap();
         db.add_user_message(chat.id, "jeden", &[], 2).unwrap();
         reply(&db, chat.id, "odp. 1", 3);
@@ -567,7 +569,7 @@ mod tests {
 
     #[test]
     fn obraz_wraca_bez_zmian() {
-        let (db, _dir) = db();
+        let (_dir, db) = db();
         let chat = db.create_chat("t", "m", 1).unwrap();
         let image = NewImage { mime: "image/webp".into(), data: (0..=255).collect() };
         let message = db.add_user_message(chat.id, "", std::slice::from_ref(&image), 2).unwrap();
