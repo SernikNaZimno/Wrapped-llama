@@ -63,6 +63,12 @@ const SAMPLE = [
   '| a | b |\n|---|---|\n| 1 | 2 |\n\n> cytat\n> dalej\n\nTytuł\n---\n\nkoniec <br> *x*\n',
 ].join('');
 
+test('link z adresem podanym na końcu działa', () => {
+  const text = 'Opis jest [tutaj][1].\n\nDrugi akapit.\n\n[1]: https://example.com/opis\n';
+  const links = blocks(text).flatMap((block) => [...dom(block).querySelectorAll('a')]);
+  expect(links.map((link) => link.getAttribute('href'))).toEqual(['https://example.com/opis']);
+});
+
 test('podział na bloki niczego nie gubi', () => {
   expect(blocks(SAMPLE).join('')).toBe(SAMPLE);
   expect(blocks('')).toEqual([]);

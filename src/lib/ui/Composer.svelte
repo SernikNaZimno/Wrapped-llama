@@ -96,30 +96,33 @@
     spellcheck="false"
   ></textarea>
   <div class="row">
-    {#if images}
-      <button class="icon" aria-label="Dodaj obraz" title="Dodaj obraz" onclick={() => picker.click()}><Icon name="image" /></button>
-    {/if}
-    <input
-      bind:this={picker}
-      type="file"
-      accept="image/*"
-      multiple
-      hidden
-      onchange={() => {
-        void addFiles(picker.files ?? []).then(() => (picker.value = ''));
-        field.focus();
-      }}
-    />
-    {@render left?.()}
-    <span class="space"></span>
-    {@render right?.()}
-    {#if busy}
-      <button class="send" aria-label="Zatrzymaj" title="Zatrzymaj (Esc)" onclick={onstop}><span class="stop"></span></button>
-    {:else}
-      <button class="send" aria-label="Wyślij" title="Wyślij (Enter)" disabled={empty || sending || !ready} onclick={submit}>
-        <Icon name="up" />
-      </button>
-    {/if}
+    <div class="side">
+      {#if images}
+        <button class="icon" aria-label="Dodaj obraz" title="Dodaj obraz" onclick={() => picker.click()}><Icon name="image" /></button>
+      {/if}
+      <input
+        bind:this={picker}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onchange={() => {
+          void addFiles(picker.files ?? []).then(() => (picker.value = ''));
+          field.focus();
+        }}
+      />
+      {@render left?.()}
+    </div>
+    <div class="side">
+      {@render right?.()}
+      {#if busy}
+        <button class="send" aria-label="Zatrzymaj" title="Zatrzymaj (Esc)" onclick={onstop}><span class="stop"></span></button>
+      {:else}
+        <button class="send" aria-label="Wyślij" title="Wyślij (Enter)" disabled={empty || sending || !ready} onclick={submit}>
+          <Icon name="up" />
+        </button>
+      {/if}
+    </div>
   </div>
 </div>
 
@@ -156,15 +159,22 @@
   }
   .row {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
     margin-top: 10px;
   }
-  .space {
-    flex: 1;
+  .side {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .side:last-child {
+    margin-left: auto;
   }
   .send {
     display: grid;
+    flex: none;
     place-items: center;
     width: 34px;
     height: 34px;

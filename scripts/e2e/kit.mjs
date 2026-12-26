@@ -11,7 +11,10 @@ export async function eventually(what, check, timeout = 6000) {
   throw new Error(`Nie doczekano się: ${what}`);
 }
 
-/** Kolejne kroki jednego testu. Pierwszy nieudany robi zrzut okna i kończy wszystko. */
+/**
+ * Kolejne kroki jednego testu. Pierwszy nieudany robi zrzut okna i kończy wszystko.
+ * E2E_THEME=dark i E2E_SIZE=560x640 sprawdzają to samo w innym motywie i rozmiarze.
+ */
 export function scenario(name, cleanup) {
   let app;
   const test = {
@@ -27,9 +30,24 @@ export function scenario(name, cleanup) {
       else await app?.close();
       app = await launch(options);
       app.page.setDefaultTimeout(6000);
+      const { E2E_THEME, E2E_SIZE } = process.env;
+      if (E2E_THEME) await app.page.emulateMedia({ colorScheme: E2E_THEME });
+      if (E2E_SIZE) {
+        const [width, height] = E2E_SIZE.split('x').map(Number);
+        await app.page.setViewportSize({ width, height });
+      }
       await app.page.locator('footer:not(.connecting)').waitFor();
     },
-    shot: (file) => app.page.screenshot({ path: path.join(OUT, `${name}-${file}.png`) }),
+    /** Zrzut okna. Przy okazji sprawdza, czy wszystko, czego się używa, mieści się w oknie. */
+    async shot(file) {
+      await app.page.screenshot({ path: path.join(OUT, `${name}-${file}.png`) });
+      const outside = await app.page.evaluate(() =>
+        [...document.querySelectorAll('button, textarea')]
+          .filter((element) => element.checkVisibility() && element.getBoundingClientRect().right > innerWidth)
+          .map((element) => element.ariaLabel ?? element.textContent.trim()),
+      );
+      assert.deepEqual(outside, [], 'poza oknem');
+    },
     button: (label) => app.page.getByRole('button', { name: label, exact: true }),
     async step(title, action) {
       const from = Date.now();
@@ -37,7 +55,7 @@ export function scenario(name, cleanup) {
         await action();
         console.log(`ok   ${title} (${Date.now() - from} ms)`);
       } catch (error) {
-        await test.shot('blad').catch(() => {});
+        await app.page.screenshot({ path: path.join(OUT, `${name}-blad.png`) }).catch(() => {});
         console.log(`BŁĄD ${title}\n${error.stack}\nkonsola: ${app.errors.join('\n')}\naplikacja: ${app.output()}`);
         app.kill();
         cleanup();

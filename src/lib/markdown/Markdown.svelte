@@ -6,8 +6,13 @@
 
   let { text, live = false }: { text: string; live?: boolean } = $props();
 
+  let split = false;
   let previous: string[] = [];
-  const parts = $derived((previous = blocks(text, previous)));
+  const parts = $derived.by(() => {
+    // Odpowiedź rysowana na żywo zostaje w kawałkach także po napisaniu, żeby nie znikało zaznaczenie.
+    split ||= live;
+    return split ? (previous = blocks(text, previous)) : [text];
+  });
 
   function onclick(event: MouseEvent) {
     const target = event.target as Element;
@@ -32,6 +37,8 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="md" {onclick}>
   {#each parts as raw, index (index)}
-    {@html renderBlock(raw, !live || index < parts.length - 1)}
+    <!-- Osobno, bo inaczej każda zmiana liczby kawałków rysowałaby od nowa wszystkie. -->
+    {const final = $derived(!live || index < parts.length - 1)}
+    {@html renderBlock(raw, final)}
   {/each}
 </div>

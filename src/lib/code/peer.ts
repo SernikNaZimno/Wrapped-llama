@@ -90,7 +90,7 @@ function ended() {
   return new Error('Qwen Code zakończyło pracę.');
 }
 
-function errorText({ message = 'Nieznany błąd', data }: NonNullable<Message['error']>): string {
+function errorText({ code, message, data }: NonNullable<Message['error']>): string {
   const details = (data as { details?: unknown } | null | undefined)?.details;
-  return typeof details === 'string' && details !== message ? `${message}: ${details}` : message;
+  return `Qwen Code zgłosiło błąd: ${typeof details === 'string' ? details : (message ?? code)}`;
 }

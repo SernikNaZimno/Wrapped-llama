@@ -14,7 +14,7 @@
   title="Co agent robi sam, a o co pyta"
   onclick={(event) => menu.open(event.currentTarget, { above: true })}
 >
-  <Icon name="shield" size={16} />{modeName(mode)}<Icon name="down" size={15} />
+  <Icon name="shield" size={16} /><span>{modeName(mode)}</span><Icon name="down" size={15} />
 </button>
 
 <Menu bind:this={menu} label="Tryb">
@@ -27,8 +27,9 @@
 </Menu>
 
 <style>
+  /* Przy braku miejsca skraca się nazwa folderu, a nie tryb. */
   .chip {
-    white-space: nowrap;
+    flex: none;
   }
   [role='menuitemradio'] > span {
     flex: 1;

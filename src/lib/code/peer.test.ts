@@ -23,7 +23,7 @@ test('odpowiedzi trafiają do swoich zapytań w dowolnej kolejności', async () 
   expect(await Promise.all([first, second])).toEqual([null, 'dla b']);
 });
 
-test('błąd ma treść i szczegóły od agenta', async () => {
+test('błąd mówi, od kogo jest, i podaje szczegóły', async () => {
   const { peer, sent } = connect();
   const fail = async (error: object) => {
     const request = peer.request('a', {});
@@ -31,10 +31,10 @@ test('błąd ma treść i szczegóły od agenta', async () => {
     return request.then(() => 'bez błędu', (reason: Error) => reason.message);
   };
   expect(await fail({ code: -32603, message: 'Internal error', data: { details: 'brak modelu' } })).toBe(
-    'Internal error: brak modelu',
+    'Qwen Code zgłosiło błąd: brak modelu',
   );
-  expect(await fail({ code: -32000, message: 'brak sesji' })).toBe('brak sesji');
-  expect(await fail({ code: 1, message: 'x', data: { details: 'x' } })).toBe('x');
+  expect(await fail({ code: -32000, message: 'brak sesji' })).toBe('Qwen Code zgłosiło błąd: brak sesji');
+  expect(await fail({ code: 1 })).toBe('Qwen Code zgłosiło błąd: 1');
 });
 
 test('powiadomienia i pytania agenta idą dalej, a nieznane pytanie dostaje odmowę', () => {

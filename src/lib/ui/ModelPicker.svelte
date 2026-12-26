@@ -62,12 +62,6 @@
 </Menu>
 
 <style>
-  .chip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 220px;
-  }
   .model {
     flex: 1;
     min-width: 0;

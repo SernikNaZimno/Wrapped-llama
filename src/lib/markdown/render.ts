@@ -43,16 +43,19 @@ const create = (final: boolean) =>
 const finished = create(true);
 const growing = create(false);
 
-const ALLOWED = {
+DOMPurify.setConfig({
   ALLOWED_TAGS: [...TEXT_TAGS, 'a', 'button', 'input'],
   ALLOWED_ATTR: ['align', 'checked', 'class', 'data-copy', 'disabled', 'href', 'start', 'title', 'type'],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
-};
+});
+
+/** Adres linku podany osobno, np. „[1]: https://…”. Działa tylko wtedy, gdy tekst jest czytany w całości. */
+const LINK_ADDRESS = /^ {0,3}\[[^\]]+\]:/m;
 
 /** Blok Markdown jako bezpieczny HTML. `final` jest fałszem, dopóki model go jeszcze pisze. */
 export const renderBlock = (raw: string, final = true): string =>
-  DOMPurify.sanitize((final ? finished : growing).parse(raw, { async: false }), ALLOWED);
+  DOMPurify.sanitize((final ? finished : growing).parse(raw, { async: false }));
 
 /**
  * Dzieli tekst na bloki najwyższego poziomu, żeby w trakcie pisania rysować od nowa tylko ostatni.
@@ -60,6 +63,7 @@ export const renderBlock = (raw: string, final = true): string =>
  */
 export function blocks(markdown: string, previous: string[] = []): string[] {
   const text = markdown.replace(/\r\n?/g, '\n');
+  if (LINK_ADDRESS.test(text)) return [text];
   // Dwa ostatnie bloki mogą się jeszcze zmienić albo połączyć, np. lista po pustej linii.
   let result = previous.slice(0, -2);
   let start = result.join('');

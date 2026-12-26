@@ -46,6 +46,9 @@ function* script(text) {
   } else if (text.includes('awaria')) {
     yield* words('To się zaraz urwie', 10);
     yield [10, { error: 'model runner has unexpectedly stopped' }];
+  } else if (text.includes('20 tysięcy')) {
+    const long = MARKDOWN.repeat(Math.ceil(20_000 / MARKDOWN.length));
+    for (let i = 0; i < long.length; i += 16) yield [5, { content: long.slice(i, i + 16) }];
   } else if (text.includes('kod')) {
     yield* words(MARKDOWN, 2);
   } else if (text.includes('pomyśl')) {

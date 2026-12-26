@@ -4,8 +4,10 @@
   --bg: light-dark(#fbf9f5, #211e1b);
   --bg-side: light-dark(#f3efe8, #1a1815);
   --surface: light-dark(#ffffff, #2b2723);
-  --surface-2: light-dark(#f0ebe2, #322d28);
+  --surface-2: light-dark(#f0ebe2, #38322c);
+  /* Przełącznik zakładek: tło i wybrana zakładka. */
   --track: light-dark(#e8e2d7, #262320);
+  --tab: light-dark(#ffffff, #413a33);
   --hover: light-dark(rgb(60 40 20 / 0.06), rgb(255 240 220 / 0.07));
   --selected: light-dark(rgb(60 40 20 / 0.1), rgb(255 240 220 / 0.11));
   --border: light-dark(#e4ddd1, #3d3731);
@@ -13,10 +15,10 @@
   --text: light-dark(#25211c, #efe9df);
   --text-2: light-dark(#6b645a, #b3aa9d);
   --accent: light-dark(#a8324a, #c24a62);
-  --accent-hover: light-dark(#902840, #d05a72);
+  --accent-hover: light-dark(#902840, #ad3d55);
   /* Akcent jako tekst: na ciemnym tle musi być jaśniejszy. */
   --accent-text: light-dark(#a8324a, #ee8fa2);
-  --ok: light-dark(#4a8a4f, #7cb87f);
+  --ok: light-dark(#39733f, #7cb87f);
   --danger: light-dark(#b3261e, #ff9d92);
   --danger-bg: light-dark(#fdf1ef, #3a2320);
   --danger-border: light-dark(#f0cdc8, #5e3530);
@@ -27,7 +29,7 @@
 
   --code-bg: light-dark(#f7f4ee, #1b1916);
   --code-inline: light-dark(#f3efe7, #2b2723);
-  --code-comment: light-dark(#7b7366, #978e80);
+  --code-comment: light-dark(#736b5e, #978e80);
   --code-keyword: light-dark(#a8324a, #f28ba0);
   --code-string: light-dark(#3f7143, #a5cf9b);
   --code-value: light-dark(#93540f, #ecb878);
@@ -130,6 +132,13 @@ input[type='search']::-webkit-search-cancel-button {
   border-radius: 9px;
   color: var(--text-2);
   font-size: 13.5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.chip > span {
+  overflow: hidden;
+  max-width: 200px;
+  text-overflow: ellipsis;
 }
 :is(.icon, .chip):hover:not(:disabled) {
   background: var(--hover);

@@ -37,12 +37,6 @@
 </Menu>
 
 <style>
-  .chip span {
-    overflow: hidden;
-    max-width: 160px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .place {
     flex: 1;
     min-width: 0;

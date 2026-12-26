@@ -197,7 +197,7 @@
     font-weight: 500;
   }
   .tabs button[aria-selected='true'] {
-    background: var(--surface);
+    background: var(--tab);
     color: var(--text);
     box-shadow: 0 1px 2px rgb(30 20 10 / 0.12);
   }

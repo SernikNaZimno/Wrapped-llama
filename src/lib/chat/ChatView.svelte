@@ -1,5 +1,4 @@
 <script lang="ts">
-  import logo from '../../../src-tauri/icons/icon.svg';
   import { ollama } from '../ollama.svelte';
   import { prefs } from '../prefs.svelte';
   import type { Attachment } from '../types';
@@ -8,6 +7,7 @@
   import ModelPicker from '../ui/ModelPicker.svelte';
   import { report } from '../ui/notices.svelte';
   import OllamaProblem from '../ui/OllamaProblem.svelte';
+  import Panel from '../ui/Panel.svelte';
   import Scroller from '../ui/Scroller.svelte';
   import MessageView from './Message.svelte';
   import type { ChatStore } from './store.svelte';
@@ -40,25 +40,17 @@
   export const focus = () => composer.focus();
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={['chat', !active && 'new']} ondrop={(event) => composer.addFiles(event.dataTransfer?.files ?? [])}>
-  {#if active}
-    {#key active}
-      <Scroller bind:this={scroller}>
-        {#each active.messages as message, index (message.id)}
-          {const last = $derived(index === active.messages.length - 1)}
-          <MessageView {message} onretry={last && model ? () => store.retry(model.name, options).catch(report) : undefined} />
-        {/each}
-      </Scroller>
-    {/key}
-  {:else}
-    <div class="welcome">
-      <img src={logo} alt="" width="60" height="60" />
-      <h1>W czym mogę pomóc?</h1>
-    </div>
-  {/if}
+<Panel welcome={active ? null : 'W czym mogę pomóc?'} onfiles={(files) => composer.addFiles(files)}>
+  {#key active}
+    <Scroller bind:this={scroller}>
+      {#each active!.messages as message, index (message.id)}
+        {const last = $derived(index === active!.messages.length - 1)}
+        <MessageView {message} onretry={last && model ? () => store.retry(model.name, options).catch(report) : undefined} />
+      {/each}
+    </Scroller>
+  {/key}
 
-  <div class="bottom">
+  {#snippet bottom()}
     <OllamaProblem />
     <Composer
       bind:this={composer}
@@ -94,40 +86,5 @@
         />
       {/snippet}
     </Composer>
-  </div>
-</div>
-
-<style>
-  .chat {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .new {
-    justify-content: center;
-    padding-bottom: 9vh;
-    box-sizing: border-box;
-  }
-  .bottom {
-    display: grid;
-    gap: 10px;
-    width: 100%;
-    max-width: var(--column);
-    box-sizing: border-box;
-    margin: 0 auto;
-    padding: 0 18px 18px;
-  }
-  .welcome {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 16px;
-    margin-bottom: 26px;
-    user-select: none;
-  }
-  h1 {
-    margin: 0;
-    font: 400 32px/1.2 var(--serif);
-    letter-spacing: -0.01em;
-  }
-</style>
+  {/snippet}
+</Panel>

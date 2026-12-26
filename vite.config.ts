@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   plugins: [svelte()],
+  // Testy komponentów potrzebują Svelte dla przeglądarki, a nie dla serwera.
+  resolve: process.env.VITEST ? { conditions: ['browser'] } : {},
   clearScreen: false,
   server: {
     host: '127.0.0.1',
