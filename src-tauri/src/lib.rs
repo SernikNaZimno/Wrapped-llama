@@ -1,4 +1,5 @@
 mod db;
+mod ollama;
 mod paths;
 mod window;
 
