@@ -1,18 +1,148 @@
 :root {
   color-scheme: light dark;
+  /* --bg-side i --text-2 są też w window.rs, bo kolorują pasek tytułu. */
   --bg: light-dark(#fbf9f5, #211e1b);
   --bg-side: light-dark(#f3efe8, #1a1815);
   --surface: light-dark(#ffffff, #2b2723);
   --surface-2: light-dark(#f0ebe2, #322d28);
+  --track: light-dark(#e8e2d7, #262320);
+  --hover: light-dark(rgb(60 40 20 / 0.06), rgb(255 240 220 / 0.07));
+  --selected: light-dark(rgb(60 40 20 / 0.1), rgb(255 240 220 / 0.11));
   --border: light-dark(#e4ddd1, #3d3731);
+  --border-strong: light-dark(#cbc1b1, #575047);
   --text: light-dark(#25211c, #efe9df);
   --text-2: light-dark(#6b645a, #b3aa9d);
   --accent: light-dark(#a8324a, #c24a62);
+  --accent-hover: light-dark(#902840, #d05a72);
+  /* Akcent jako tekst: na ciemnym tle musi być jaśniejszy. */
+  --accent-text: light-dark(#a8324a, #ee8fa2);
+  --ok: light-dark(#4a8a4f, #7cb87f);
+  --danger: light-dark(#b3261e, #ff9d92);
+  --danger-bg: light-dark(#fdf1ef, #3a2320);
+  --danger-border: light-dark(#f0cdc8, #5e3530);
+
+  --code-bg: light-dark(#f7f4ee, #1b1916);
+  --code-inline: light-dark(#f3efe7, #2b2723);
+  --code-comment: light-dark(#7b7366, #978e80);
+  --code-keyword: light-dark(#a8324a, #f28ba0);
+  --code-string: light-dark(#3f7143, #a5cf9b);
+  --code-value: light-dark(#93540f, #ecb878);
+  --code-title: light-dark(#2f5a99, #97bdf0);
+  --code-meta: light-dark(#6d5a94, #c3aeea);
+
+  --shadow: 0 2px 10px light-dark(rgb(60 40 20 / 0.06), rgb(0 0 0 / 0.2));
+  --shadow-menu: 0 12px 36px light-dark(rgb(50 30 10 / 0.18), rgb(0 0 0 / 0.5));
+  --column: 780px;
+  --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
+  --serif: Georgia, 'Times New Roman', serif;
+
   font: 15px/1.6 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
+  scrollbar-color: light-dark(#cfc6b8, #4b443c) transparent;
+  accent-color: var(--accent);
 }
 
 body {
   margin: 0;
+  overflow: hidden;
+}
+#app {
+  display: grid;
+  grid-template-columns: 268px minmax(0, 1fr);
+  height: 100vh;
+}
+@media (max-width: 760px) {
+  #app {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+  user-select: none;
+}
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+::selection {
+  background: light-dark(#f0cfd5, #6d3140);
+}
+input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
+
+.primary,
+.secondary {
+  padding: 6px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 500;
+}
+.secondary:hover {
+  background: var(--surface-2);
+}
+.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: #fff;
+}
+.primary:hover {
+  background: var(--accent-hover);
+}
+.link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--text-2);
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+:is(.icon, .chip):hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.chip[aria-pressed='true'] {
+  background: light-dark(#f6e6e8, #43282e);
+  color: var(--accent-text);
+}
+.danger {
+  color: var(--danger);
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0s !important;
+    transition: none !important;
+  }
 }

@@ -39,6 +39,8 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .title("Wrapped llama")
         .inner_size(1180.0, 800.0)
         .min_inner_size(560.0, 420.0)
+        // Pliki upuszczone na okno odbiera interfejs, a nie Tauri.
+        .disable_drag_drop_handler()
         .visible(false);
     if let Some(dir) = paths::override_dir() {
         // Kopia testowa nie zabiera fokusu temu, kto akurat pracuje przy komputerze.

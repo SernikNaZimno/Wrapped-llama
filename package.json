@@ -23,6 +23,7 @@
     "marked": "^18.4.4"
   },
   "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.2",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@tauri-apps/cli": "^2.13.0",
     "jsdom": "^31.3.0",
