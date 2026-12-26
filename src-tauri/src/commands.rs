@@ -1,12 +1,15 @@
 //! Komendy wywoływane z okna.
 
-use tauri::State;
+use serde_json::json;
 use tauri::http::{Response, StatusCode, header};
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, State};
 
 use crate::chat::{ChatEvent, Chats, Options, Question, Started, db_error};
 use crate::db::{ChatSummary, Db, Message};
-use crate::ollama::Model;
+use crate::ollama::{self, Model};
+use crate::paths;
+use crate::qwen::{self, Qwen, Variant};
 
 type Reply<T> = Result<T, String>;
 
@@ -62,6 +65,54 @@ pub fn retry_reply(
 #[tauri::command(async)]
 pub fn stop_reply(chats: State<'_, Chats>, id: i64) {
     chats.stop(id);
+}
+
+/// Uruchamia Qwen Code od nowa i zwraca modele, z których może korzystać. Wszystko, co
+/// powie, idzie do okna jednym kanałem, więc odpowiedzi nie wyprzedzają zdarzeń.
+#[tauri::command]
+pub async fn qwen_start(
+    app: AppHandle,
+    chats: State<'_, Chats>,
+    qwen: State<'_, Qwen>,
+    model: String,
+    context: u32,
+    contexts: Vec<u32>,
+    on_message: Channel<InvokeResponseBody>,
+) -> Reply<Vec<Variant>> {
+    let text = |error: ollama::Error| error.to_string();
+    chats.ollama.ensure_running().await.map_err(text)?;
+    let variants = qwen::variants(&chats.ollama.models().await.map_err(text)?, &contexts);
+    let selected = chats.ollama.ensure_variant(&model, context).await.map_err(text)?;
+    let settings = qwen::overlay(&variants, &selected, chats.ollama.base());
+    let folder = paths::data_dir(&app).map_err(|error| error.to_string())?;
+    let messages = on_message.clone();
+    qwen.start(
+        &folder,
+        &settings,
+        move |line| drop(messages.send(InvokeResponseBody::Json(line))),
+        move |reason| drop(on_message.send(InvokeResponseBody::Json(json!({ "closed": reason }).to_string()))),
+    )
+    .await?;
+    Ok(variants)
+}
+
+/// Celowo w wątku okna: tylko tam komendy wykonują się w kolejności wywołania.
+/// Samo wysłanie to dopisanie do kolejki.
+#[tauri::command]
+pub fn qwen_send(qwen: State<'_, Qwen>, message: String) -> Reply<()> {
+    qwen.send(message)
+}
+
+#[tauri::command]
+pub async fn qwen_stop(qwen: State<'_, Qwen>) -> Reply<()> {
+    qwen.stop().await;
+    Ok(())
+}
+
+/// Przygotowuje model z większym kontekstem i zwraca nazwę, pod którą zna go Qwen Code.
+#[tauri::command]
+pub async fn ensure_variant(chats: State<'_, Chats>, model: String, context: u32) -> Reply<String> {
+    chats.ollama.ensure_variant(&model, context).await.map_err(|error| error.to_string())
 }
 
 /// Obraz z bazy pod adresem `http://img.localhost/<id>`. Identyfikatory się nie

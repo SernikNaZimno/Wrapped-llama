@@ -1,5 +1,6 @@
 // Atrapa Ollamy: te same adresy i format, ale odpowiedzi ustalone z góry i bez karty graficznej.
 import http from 'node:http';
+import path from 'node:path';
 import { sleep } from './app.mjs';
 
 export const MODELS = [
@@ -55,7 +56,87 @@ function* script(text) {
   }
 }
 
-export async function fakeOllama({ models = MODELS } = {}) {
+/**
+ * Kroki agenta w Code, zależnie od słów w poleceniu: kolejne wywołania narzędzi, a na końcu
+ * odpowiedź. Napis to odpowiedź, tablica to [narzędzie, argumenty].
+ */
+const agentScripts = (folder) => {
+  const file = (name) => path.join(folder, name);
+  return {
+    'utwórz plik': [['write_file', { file_path: file('nowy.txt'), content: 'Ala ma kota\nKot ma Alę\n' }], 'Plik jest **gotowy**.'],
+    'zmień plik': [
+      ['read_file', { file_path: file('stary.txt') }],
+      ['edit', { file_path: file('stary.txt'), old_string: 'linia druga', new_string: 'linia 2 (zmieniona)' }],
+      'Skończyłem ze zmianą.',
+    ],
+    'uruchom komendę': [
+      ['run_shell_command', { command: 'echo hej z komendy', description: 'Wypisz tekst', is_background: false }],
+      'Komenda wykonana.',
+    ],
+    'długi wynik': [
+      [
+        'run_shell_command',
+        { command: 'node -e "for (let i = 1; i <= 1000; i++) console.log(\'wiersz \' + i)"', description: 'Wypisz 1000 wierszy', is_background: false },
+      ],
+      'To był długi wynik.',
+    ],
+    'lista zadań': [
+      ['todo_write', { todos: [{ id: '1', content: 'Krok pierwszy', status: 'in_progress' }, { id: '2', content: 'Krok drugi', status: 'pending' }] }],
+      ['todo_write', { todos: [{ id: '1', content: 'Krok pierwszy', status: 'completed' }, { id: '2', content: 'Krok drugi', status: 'in_progress' }] }],
+      'Mam listę zadań.',
+    ],
+    'zapytaj mnie': [
+      [
+        'ask_user_question',
+        {
+          questions: [
+            {
+              question: 'Jaki kolor wybierasz?',
+              header: 'Kolor',
+              options: [{ label: 'Niebieski', description: 'Spokojny' }, { label: 'Czerwony', description: 'Mocny' }],
+              multiSelect: false,
+            },
+            {
+              question: 'Co dodać?',
+              header: 'Dodatki',
+              options: [{ label: 'Testy', description: 'Sprawdzą kod' }, { label: 'Opis', description: 'README' }],
+              multiSelect: true,
+            },
+          ],
+        },
+      ],
+      'Dziękuję za odpowiedź.',
+    ],
+    'przygotuj plan': [
+      ['exit_plan_mode', { plan: '# Plan\n\n1. Utworzyć `nowy.txt`.\n2. Sprawdzić wynik.' }],
+      'Plan przyjęty.',
+    ],
+    'wyślij podagenta': [
+      ['agent', { description: 'Czytanie pliku', prompt: 'Podagencie, przeczytaj plik stary.', subagent_type: 'general-purpose' }],
+      'Podagent skończył.',
+    ],
+    'przeczytaj plik': [['read_file', { file_path: file('stary.txt') }], 'W pliku są trzy linie.'],
+    'pomyśl': [{ reasoning: 'Najpierw sprawdzam, o co chodzi.', content: 'Wynik to `42`.' }],
+    awaria: [{ content: 'To się zaraz urwie', broken: true }],
+    powoli: [{ content: Array.from({ length: 2000 }, (_, i) => `słowo${i + 1} `), delay: 40 }],
+  };
+};
+
+/** Następny krok agenta: ile narzędzi zadziałało od ostatniego znanego polecenia, tyle kroków za nim. */
+function agentStep(scripts, messages) {
+  const text = ({ content }) => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'));
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role !== 'user') continue;
+    const name = Object.keys(scripts).find((key) => text(messages[i]).toLowerCase().includes(key));
+    if (!name) continue;
+    const done = messages.slice(i).filter((message) => message.role === 'tool').length;
+    return scripts[name][Math.min(done, scripts[name].length - 1)];
+  }
+  return 'Dzień dobry.';
+}
+
+export async function fakeOllama({ models = MODELS, folder = '' } = {}) {
+  const scripts = agentScripts(folder);
   /** Zapytania, które przyszły: { path, body }. */
   const requests = [];
   /** Rozmowy, w których atrapa jeszcze pisze. */
@@ -71,10 +152,11 @@ export async function fakeOllama({ models = MODELS } = {}) {
     if (request.url === '/api/version') return json({ version: '0.0.0-test' });
     if (request.url === '/api/tags') return json({ models });
     if (request.url === '/api/create') return json({ status: 'success' });
-    if (request.url !== '/api/chat') return json({ error: 'nieznany adres' });
-
     let open = true;
     response.on('close', () => (open = false));
+    if (request.url === '/v1/chat/completions') return completions(body, response, () => open);
+    if (request.url !== '/api/chat') return json({ error: 'nieznany adres' });
+
     response.setHeader('content-type', 'application/x-ndjson');
     writing++;
     let tokens = 0;
@@ -92,6 +174,36 @@ export async function fakeOllama({ models = MODELS } = {}) {
       `${JSON.stringify({ message: { content: '' }, done: true, prompt_eval_count: 120, eval_count: tokens, eval_duration: tokens * 25e6 })}\n`,
     );
   });
+
+  /** Adres zgodny z OpenAI, którego używa Qwen Code. */
+  async function completions(body, response, isOpen) {
+    const step = agentStep(scripts, body.messages);
+    const usage = { prompt_tokens: 11000, completion_tokens: 20, total_tokens: 11020 };
+    const event = (delta, finish_reason = null, extra = {}) =>
+      response.write(
+        `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', created: 1, model: body.model, choices: [{ index: 0, delta, finish_reason }], ...extra })}\n\n`,
+      );
+    response.setHeader('content-type', 'text/event-stream');
+    if (Array.isArray(step)) {
+      const [name, args] = step;
+      const call = { index: 0, id: `call_${requests.length}`, type: 'function', function: { name, arguments: JSON.stringify(args) } };
+      event({ role: 'assistant', content: null, tool_calls: [call] });
+      event({}, 'tool_calls', { usage });
+      return response.end('data: [DONE]\n\n');
+    }
+    const { content, reasoning, delay = 5, broken } = typeof step === 'string' ? { content: step } : step;
+    writing++;
+    if (reasoning) event({ role: 'assistant', reasoning });
+    for (const part of Array.isArray(content) ? content : content.split(/(?<= )/)) {
+      await sleep(delay);
+      if (!isOpen()) break;
+      event({ role: 'assistant', content: part });
+    }
+    writing--;
+    if (broken) return response.destroy();
+    event({}, 'stop', { usage });
+    response.end('data: [DONE]\n\n');
+  }
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 
   return {

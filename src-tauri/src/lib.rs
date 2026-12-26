@@ -1,8 +1,10 @@
 mod chat;
 mod commands;
 mod db;
+mod job;
 mod ollama;
 mod paths;
+mod qwen;
 mod window;
 
 use std::sync::Arc;
@@ -12,6 +14,7 @@ use tauri::{Manager, RunEvent};
 use chat::Chats;
 use db::Db;
 use ollama::Ollama;
+use qwen::Qwen;
 
 pub fn run() {
     let mut builder = tauri::Builder::default();
@@ -32,15 +35,20 @@ pub fn run() {
             let file = paths::data_dir(app.handle())?.join("chats.db");
             let db = Db::open(&file).map_err(|error| format!("Nie udało się otworzyć bazy czatów {}: {error}", file.display()))?;
             app.manage(Chats::new(db, Ollama::from_env()));
+            app.manage(Qwen::default());
             window::create(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::delete_chat,
+            commands::ensure_variant,
             commands::list_chats,
             commands::list_models,
             commands::load_chat,
             commands::ollama_connect,
+            commands::qwen_send,
+            commands::qwen_start,
+            commands::qwen_stop,
             commands::rename_chat,
             commands::retry_reply,
             commands::send_message,
@@ -53,6 +61,7 @@ pub fn run() {
         Ok(app) => app.run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<Chats>().shutdown();
+                tauri::async_runtime::block_on(app.state::<Qwen>().stop());
             }
         }),
         Err(error) => window::fatal(&error.to_string()),
