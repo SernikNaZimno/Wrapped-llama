@@ -1,4 +1,6 @@
 export interface Group<T> {
+  /** Gdy sama etykieta może się powtórzyć. */
+  key?: string;
   label: string;
   items: T[];
 }

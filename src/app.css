@@ -21,6 +21,10 @@
   --danger-bg: light-dark(#fdf1ef, #3a2320);
   --danger-border: light-dark(#f0cdc8, #5e3530);
 
+  /* Dodane i usunięte linie. */
+  --added: light-dark(#e6f3e3, #22331f);
+  --removed: light-dark(#fbe7e4, #402622);
+
   --code-bg: light-dark(#f7f4ee, #1b1916);
   --code-inline: light-dark(#f3efe7, #2b2723);
   --code-comment: light-dark(#7b7366, #978e80);
@@ -33,7 +37,8 @@
   --shadow: 0 2px 10px light-dark(rgb(60 40 20 / 0.06), rgb(0 0 0 / 0.2));
   --shadow-menu: 0 12px 36px light-dark(rgb(50 30 10 / 0.18), rgb(0 0 0 / 0.5));
   --column: 780px;
-  --mono: 'Cascadia Code', 'Cascadia Mono', Consolas, monospace;
+  /* Mono, a nie Code: bez ligatur, które zamieniają `<=` w jeden znak. */
+  --mono: 'Cascadia Mono', Consolas, monospace;
   --serif: Georgia, 'Times New Roman', serif;
 
   font: 15px/1.6 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
@@ -43,6 +48,9 @@
   accent-color: var(--accent);
 }
 
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
   overflow: hidden;

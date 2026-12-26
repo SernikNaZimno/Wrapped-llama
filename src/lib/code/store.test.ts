@@ -161,7 +161,7 @@ test('odpowiedź trafia do swojej sesji, także gdy widać inną', async () => {
   expect([store.isBusy('s1'), store.isBusy('s2')]).toEqual([true, false]);
   agent.finish();
   await until(() => expect(store.isBusy('s1')).toBe(false));
-  await store.resume('s1');
+  await store.open('s1');
   expect(store.active).toBe(first);
   expect(agent.calls('session/load')).toEqual([]); // ta sesja cały czas jest w pamięci
 });
@@ -267,7 +267,7 @@ test('zapisana sesja pokazuje się w całości po wczytaniu, z własnym modelem 
     });
     return agent.state('wrapped-llama/duza:64k(openai)', 'plan');
   };
-  const loading = store.resume('dawna');
+  const loading = store.open('dawna');
   expect([store.active!.id, store.active!.loading, store.active!.items]).toEqual(['dawna', true, []]);
   await until(() => expect(agent.calls('session/load')).toHaveLength(1));
   expect(store.active!.items).toEqual([]);
@@ -282,21 +282,31 @@ test('sesja z modelem spoza Ollamy dostaje model wybrany w oknie', async () => {
   await opened();
   store.sessions = [{ id: 'z-terminala', folder: 'C:\\A', title: 'Z terminala', updatedAt: 1 }];
   agent.replies['session/load'] = () => agent.state('model-z-chmury(openai)');
-  await store.resume('z-terminala');
+  await store.open('z-terminala');
   expect(store.active!.model).toBe('qwen');
+  store.send('Dalej', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
   expect(agent.calls('session/set_model')).toEqual([{ sessionId: 'z-terminala', modelId: 'wrapped-llama/qwen:32k(openai)' }]);
 });
 
-test('zmiana modelu najpierw przygotowuje go w Ollamie', async () => {
+test('zmiana modelu obowiązuje od następnego polecenia, najpierw przygotowana w Ollamie', async () => {
   const session = await opened();
   await store.setModel('duza', 65536);
-  expect(api.variant.mock.lastCall).toEqual(['duza', 65536]);
-  expect(agent.calls('session/set_model')).toEqual([{ sessionId: 's1', modelId: 'wrapped-llama/duza:64k(openai)' }]);
   expect([session.model, session.context, prefs.codeModel, prefs.codeContext]).toEqual(['duza', 65536, 'duza', 65536]);
-  expect(agents).toHaveLength(1);
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(api.variant.mock.calls).toEqual([['duza', 65536]]);
+  expect(agent.calls('session/set_model')).toEqual([{ sessionId: 's1', modelId: 'wrapped-llama/duza:64k(openai)' }]);
+  agent.finish();
+  await until(() => expect(session.busy).toBe(false));
 
   const next = await opened('C:\\B'); // nowa sesja zaczyna od ostatnio wybranego modelu
+  expect(next.model).toBe('duza');
+  store.send('I to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(2));
   expect(agent.calls('session/set_model').at(-1)).toEqual({ sessionId: next.id, modelId: 'wrapped-llama/duza:64k(openai)' });
+  expect(api.variant.mock.calls).toHaveLength(1);
+  expect(agents).toHaveLength(1);
 });
 
 test('model dodany w trakcie pracy uruchamia Qwen Code od nowa', async () => {
@@ -308,13 +318,56 @@ test('model dodany w trakcie pracy uruchamia Qwen Code od nowa', async () => {
   expect(store.active!.model).toBe('swiezy');
 });
 
-test('tryb zmienia się w sesji i nadąża za agentem', async () => {
+test('w nieużytej sesji model i tryb czekają na pierwsze polecenie, bo ich zmiana zapisałaby pustą sesję', async () => {
   const session = await opened();
+  await store.setModel('duza', 65536);
   await store.setMode('plan');
+  await settled();
+  expect([session.model, session.mode]).toEqual(['duza', 'plan']);
+  expect(agent.sent.map(({ method }) => method)).toEqual(['initialize', 'session/list', 'session/new']);
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(agent.sent.slice(3).map(({ method }) => method)).toEqual(['session/set_model', 'session/set_mode', 'session/prompt']);
   expect(agent.calls('session/set_mode')).toEqual([{ sessionId: 's1', modeId: 'plan' }]);
-  expect(session.mode).toBe('plan');
+});
+
+test('tryb zmienia się od razu także w trakcie pracy i nadąża za agentem', async () => {
+  const session = await opened();
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  await store.setMode('yolo');
+  expect(agent.calls('session/set_mode')).toEqual([{ sessionId: 's1', modeId: 'yolo' }]);
+  expect(session.mode).toBe('yolo');
   agent.update('s1', { sessionUpdate: 'current_mode_update', currentModeId: 'default' });
   expect(session.mode).toBe('default');
+  agent.finish();
+  await until(() => expect(session.busy).toBe(false));
+  store.send('I to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(2));
+  expect(agent.calls('session/set_mode')).toHaveLength(1);
+});
+
+test('tryb zmieniony w chwili wysyłania obowiązuje już dla tego polecenia', async () => {
+  const session = await opened();
+  await store.setMode('yolo');
+  agent.replies['session/set_mode'] = ({ modeId }) => {
+    if (modeId === 'yolo') void store.setMode('default');
+    return {};
+  };
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(agent.calls('session/set_mode').map((params) => params?.modeId)).toEqual(['yolo', 'default']);
+  expect(session.mode).toBe('default');
+});
+
+test('tryb wybrany w nieużytej sesji przeżywa ponowne uruchomienie Qwen Code', async () => {
+  const session = await opened();
+  await store.setMode('plan');
+  await store.restart();
+  expect(session.mode).toBe('plan');
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(agent.calls('session/set_mode')).toEqual([{ sessionId: session.id, modeId: 'plan' }]);
 });
 
 test('lista zbiera sesje z ostatnich folderów, od najnowszej, i przeżywa ponowne uruchomienie', async () => {
@@ -335,11 +388,23 @@ test('usunięcie sesji podaje jej folder i wraca do nowej', async () => {
     { id: 'dawna', folder: 'C:\\B', title: 'Dawna', updatedAt: 2 },
     { id: 'inna', folder: 'C:\\B', title: 'Inna', updatedAt: 1 },
   ];
-  await store.resume('dawna');
+  await store.open('dawna');
   await store.remove('dawna');
   expect(agent.calls('session/delete')).toEqual([{ sessionId: 'dawna', _meta: { cwd: 'C:\\B' } }]);
   expect(store.sessions.map((item) => item.id)).toEqual(['inna']);
   expect([store.active!.folder, store.active!.items]).toEqual(['C:\\B', []]);
+});
+
+test('usunięcie pracującej sesji najpierw ją zatrzymuje', async () => {
+  const session = await opened();
+  store.send('Zmień', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  store.startNew(); // widać już inną
+  const removed = store.remove(session.id!);
+  await removed;
+  const methods = agent.sent.map((message) => message.method);
+  expect(methods.indexOf('session/cancel')).toBeGreaterThan(0);
+  expect(methods.indexOf('session/cancel')).toBeLessThan(methods.indexOf('session/delete'));
 });
 
 test('nieużyta nowa sesja jest używana ponownie', async () => {
@@ -351,6 +416,16 @@ test('nieużyta nowa sesja jest używana ponownie', async () => {
   store.startNew();
   expect(store.active).not.toBe(session);
   await until(() => expect(agent.calls('session/new')).toHaveLength(2));
+});
+
+test('zmiana folderu przed pierwszym poleceniem nie gubi tego, co już napisane', async () => {
+  const session = await opened('C:\\A');
+  const picture = { mime: 'image/png', data: 'AAAA' };
+  session.draft.text = 'Zaczęte polecenie';
+  session.draft.images = [picture];
+  store.openFolder('C:\\B');
+  expect(store.active!.folder).toBe('C:\\B');
+  expect([store.active!.draft.text, store.active!.draft.images]).toEqual(['Zaczęte polecenie', [picture]]);
 });
 
 test('folder, którego nie ma, nie dostaje sesji', async () => {

@@ -196,6 +196,16 @@ test('kolory z terminala nie trafiają do wyniku', () => {
   expect(tool(items, 'a')).toMatchObject({ status: 'failed', output: 'błąd\nkoniec', exitCode: 2 });
 });
 
+test('komenda przerwana przez użytkownika nie jest błędem', () => {
+  const items: Item[] = [];
+  applyUpdate(items, { sessionUpdate: 'tool_call', toolCallId: 'a', status: 'in_progress', title: 'Shell' });
+  applyUpdate(items, {
+    sessionUpdate: 'tool_call_update', toolCallId: 'a', status: 'failed',
+    rawOutput: { type: 'shell_result', output: 'krok 1', exitCode: 1, outcome: 'cancelled' },
+  });
+  expect(tool(items, 'a')).toMatchObject({ status: 'cancelled', output: 'krok 1' });
+});
+
 test('nieznane i uszkodzone zdarzenia niczego nie psują', () => {
   const items: Item[] = [];
   for (const update of [

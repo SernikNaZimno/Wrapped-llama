@@ -202,7 +202,7 @@ function updateTool(items: Item[], update: Update, meta: Meta) {
     tool.diffs = diffs.map(({ path = '', oldText, newText }) => ({ path, oldText: oldText ?? '', newText: newText ?? '' }));
   }
   const text = textOf(content);
-  const shell = update.rawOutput as { type?: string; output?: string; exitCode?: number | null } | undefined;
+  const shell = update.rawOutput as { type?: string; output?: string; exitCode?: number | null; outcome?: string } | undefined;
   if (shell?.type === 'shell_result') {
     tool.output = plain(shell.output ?? '');
     tool.exitCode = shell.exitCode ?? null;
@@ -212,7 +212,8 @@ function updateTool(items: Item[], update: Update, meta: Meta) {
 
   // Odrzuconą zmianę wczytana sesja podaje jako nieudaną, ale z podglądem zamiast błędu.
   const refused = update.status === 'failed' && (CANCELLED.test(text) || (diffs.length > 0 && !text));
-  if (refused || meta.toolLifecycle?.outcome === 'cancelled') tool.status = 'cancelled';
+  const cancelled = [meta.toolLifecycle?.outcome, shell?.outcome].includes('cancelled');
+  if (refused || cancelled) tool.status = 'cancelled';
   else if (update.status && tool.status !== 'cancelled') tool.status = STATUSES[update.status] ?? tool.status;
 }
 

@@ -2,50 +2,38 @@
   export interface Entry<Id> {
     id: Id;
     title: string;
-    updatedAt: number;
     /** Trwa odpowiedź. */
     busy?: boolean;
-    /** Druga linia, np. nazwa folderu. */
-    hint?: string;
+    /** Agent czeka na decyzję użytkownika. */
+    waiting?: boolean;
   }
 </script>
 
 <script lang="ts" generics="Id extends string | number">
-  import type { Snippet } from 'svelte';
-  import { groupByDate } from '../util/dates';
+  import type { Group } from '../util/dates';
   import Icon from './Icon.svelte';
   import Menu from './Menu.svelte';
 
   interface Props {
-    mode: 'chat' | 'code';
-    onmode: (mode: 'chat' | 'code') => void;
+    hidden: boolean;
     /** Nazwa listy dla czytników ekranu. */
     label: string;
     newLabel: string;
     onnew: () => void;
-    entries: Entry<Id>[];
+    groups: Group<Entry<Id>>[];
     active: Id | null;
     query: string;
     empty: string;
     onopen: (id: Id) => void;
-    onrename?: (id: Id, title: string) => void;
+    onrename: (id: Id, title: string) => void;
     onremove: (entry: Entry<Id>) => void;
-    footer: Snippet;
   }
-  let {
-    mode, onmode, label, newLabel, onnew, entries, active, query = $bindable(), empty, onopen, onrename, onremove, footer,
-  }: Props = $props();
+  let { hidden, label, newLabel, onnew, groups, active, query = $bindable(), empty, onopen, onrename, onremove }: Props = $props();
 
   let search: HTMLInputElement;
   let menu: Menu;
   let target = $state.raw<Entry<Id> | null>(null);
   let editing = $state.raw<Id | null>(null);
-
-  const TABS = [
-    { mode: 'chat', label: 'Czat', hint: 'Ctrl+1' },
-    { mode: 'code', label: 'Code', hint: 'Ctrl+2' },
-  ] as const;
-  const groups = $derived(groupByDate(entries));
 
   export function focusSearch() {
     search.focus();
@@ -61,7 +49,7 @@
     if (editing !== id) return;
     editing = null;
     const title = input.value.trim();
-    if (save && title) onrename?.(id, title);
+    if (save && title) onrename(id, title);
   }
 
   const select = (input: HTMLInputElement) => {
@@ -70,12 +58,7 @@
   };
 </script>
 
-<aside>
-  <div class="tabs" role="tablist" aria-label="Widok">
-    {#each TABS as tab (tab.mode)}
-      <button role="tab" aria-selected={mode === tab.mode} title={tab.hint} onclick={() => onmode(tab.mode)}>{tab.label}</button>
-    {/each}
-  </div>
+<div class="list" {hidden}>
   <button class="new" title="Ctrl+N" onclick={onnew}><Icon name="plus" />{newLabel}</button>
   <div class="search">
     <Icon name="search" size={16} />
@@ -96,9 +79,9 @@
   </div>
 
   <nav aria-label={label}>
-    {#each groups as group (group.label)}
+    {#each groups as group (group.key ?? group.label)}
       <section style:contain-intrinsic-height="auto {group.items.length * 34 + 34}px">
-        <h2>{group.label}</h2>
+        <h2 title={group.key}>{group.label}</h2>
         <ul>
           {#each group.items as entry (entry.id)}
             <li class={{ active: entry.id === active }}>
@@ -106,7 +89,7 @@
                 <input
                   {@attach select}
                   class="rename"
-                  aria-label="Nazwa czatu"
+                  aria-label="Nazwa"
                   value={entry.title}
                   onblur={(event) => finishRename(entry.id, event.currentTarget, true)}
                   onkeydown={(event) => {
@@ -120,14 +103,18 @@
                 <button
                   class="entry"
                   aria-current={entry.id === active ? 'page' : undefined}
-                  title={entry.hint ? `${entry.title}\n${entry.hint}` : entry.title}
+                  title={entry.title}
                   onclick={() => onopen(entry.id)}
                   oncontextmenu={(event) => {
                     event.preventDefault();
                     openMenu(entry, { x: event.clientX, y: event.clientY });
                   }}
                 >{entry.title}</button>
-                {#if entry.busy}<span class="busy" title="Trwa odpowiedź"></span>{/if}
+                {#if entry.waiting}
+                  <span class="mark waiting" role="img" aria-label="Czeka na Twoją decyzję" title="Czeka na Twoją decyzję"></span>
+                {:else if entry.busy}
+                  <span class="mark" role="img" aria-label="Trwa odpowiedź" title="Trwa odpowiedź"></span>
+                {/if}
                 <button class="more" aria-label="Opcje: {entry.title}" onclick={(event) => openMenu(entry, event.currentTarget)}>
                   <Icon name="dots" size={16} />
                 </button>
@@ -140,46 +127,19 @@
       <p>{query.trim() ? 'Nic nie znaleziono' : empty}</p>
     {/each}
   </nav>
-
-  <footer>{@render footer()}</footer>
-</aside>
+</div>
 
 <Menu bind:this={menu} label="Opcje">
-  {#if onrename}
-    <button role="menuitem" onclick={() => (editing = target!.id)}><Icon name="pencil" size={16} />Zmień nazwę</button>
-  {/if}
+  <button role="menuitem" onclick={() => (editing = target!.id)}><Icon name="pencil" size={16} />Zmień nazwę</button>
   <button role="menuitem" class="danger" onclick={() => onremove(target!)}><Icon name="trash" size={16} />Usuń</button>
 </Menu>
 
 <style>
-  aside {
+  .list {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-height: 0;
-    background: var(--bg-side);
-    border-right: 1px solid var(--border);
-    font-size: 14px;
-    user-select: none;
-  }
-  .tabs {
-    display: flex;
-    gap: 3px;
-    margin: 8px 12px 10px;
-    padding: 3px;
-    border-radius: 11px;
-    background: var(--track);
-  }
-  .tabs button {
-    flex: 1;
-    padding: 4px 0;
-    border-radius: 8px;
-    color: var(--text-2);
-    font-weight: 500;
-  }
-  .tabs button[aria-selected='true'] {
-    background: var(--surface);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgb(30 20 10 / 0.12);
   }
   .new {
     display: flex;
@@ -235,10 +195,13 @@
   }
   h2 {
     margin: 0;
+    overflow: hidden;
     padding: 12px 10px 4px;
     color: var(--text-2);
     font-size: 12px;
     font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   ul {
     margin: 0;
@@ -284,7 +247,8 @@
   li:focus-within .more {
     display: grid;
   }
-  .busy {
+  .mark {
+    flex: none;
     width: 7px;
     height: 7px;
     margin: 0 11px;
@@ -292,7 +256,11 @@
     background: var(--accent);
     animation: pulse 1.2s ease-in-out infinite;
   }
-  li:hover .busy {
+  .waiting {
+    outline: 3px solid color-mix(in srgb, var(--accent) 28%, transparent);
+    animation: none;
+  }
+  li:hover .mark {
     display: none;
   }
   .rename {
@@ -312,11 +280,5 @@
     padding: 14px 10px;
     margin: 0;
     color: var(--text-2);
-  }
-  footer {
-    padding: 10px 18px 12px;
-    border-top: 1px solid var(--border);
-    color: var(--text-2);
-    font-size: 12.5px;
   }
 </style>

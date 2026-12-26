@@ -17,6 +17,7 @@
   const CONTEXTS = [8192, 16384, 32768, 65536];
 
   let composer: Composer;
+  let scroller = $state<Scroller>();
   const active = $derived(store.active);
   // Model czatu mógł zostać tymczasem usunięty z Ollamy; wtedy ostatnio używany albo pierwszy z listy.
   const model = $derived(ollama.find(active?.model) ?? ollama.find(prefs.chatModel) ?? ollama.models[0] ?? null);
@@ -31,7 +32,10 @@
     if (active) active.model = name;
   }
 
-  const send = (text: string, images: Attachment[]) => store.send(model!.name, text, images, options);
+  async function send(text: string, images: Attachment[]) {
+    await store.send(model!.name, text, images, options);
+    scroller?.toBottom();
+  }
 
   export const focus = () => composer.focus();
 </script>
@@ -40,7 +44,7 @@
 <div class={['chat', !active && 'new']} ondrop={(event) => composer.addFiles(event.dataTransfer?.files ?? [])}>
   {#if active}
     {#key active}
-      <Scroller>
+      <Scroller bind:this={scroller}>
         {#each active.messages as message, index (message.id)}
           {const last = $derived(index === active.messages.length - 1)}
           <MessageView {message} onretry={last && model ? () => store.retry(model.name, options).catch(report) : undefined} />
@@ -105,6 +109,8 @@
     box-sizing: border-box;
   }
   .bottom {
+    display: grid;
+    gap: 10px;
     width: 100%;
     max-width: var(--column);
     box-sizing: border-box;

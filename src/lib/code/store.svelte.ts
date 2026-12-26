@@ -61,26 +61,28 @@ export class Session {
   /** Agent pracuje sam z siebie, np. po zakończeniu podagenta. */
   background = $state(false);
   loading = $state(false);
-  /** Puste, dopóki Qwen Code go nie poda. */
+  /** Wybór użytkownika, a zanim coś wybierze, tryb podany przez Qwen Code. */
   mode = $state('');
-  /** Wybór użytkownika; w Qwen Code obowiązuje najpóźniej od następnego polecenia. */
+  /** Wybór użytkownika; w Qwen Code obowiązuje od następnego polecenia. */
   model = $state('');
   context = $state(0);
   /** Zajęta część kontekstu w tokenach. */
   used = $state(0);
   id = $state.raw<string | null>(null);
-  readonly draft = new Draft();
-
-  /** Model, którego Qwen Code używa w tej sesji naprawdę. */
-  modelId = '';
+  /** Model i tryb, które Qwen Code ma w tej sesji naprawdę. */
+  current = { model: '', mode: '' };
   /** Qwen Code ma ją na dysku, więc po ponownym uruchomieniu da się ją wczytać. */
   saved: boolean;
   /** Dawniejsze wiadomości są już w `items`. */
-  loaded: boolean;
+  loaded = $state(false);
   /** Tu trafia odtwarzana historia, żeby pokazać się naraz. */
   replay: Item[] | null = null;
 
-  constructor(readonly folder: string, id: string | null = null) {
+  constructor(
+    readonly folder: string,
+    id: string | null = null,
+    readonly draft = new Draft(),
+  ) {
     this.id = id;
     this.saved = id !== null;
     this.loaded = !this.saved;
@@ -94,7 +96,7 @@ export class Session {
     if (update.sessionUpdate === 'usage_update') {
       this.used = update.used ?? this.used;
     } else if (update.sessionUpdate === 'current_mode_update') {
-      this.mode = update.currentModeId ?? this.mode;
+      this.mode = this.current.mode = update.currentModeId ?? this.mode;
     } else {
       // Odtwarzana sesja podaje zużycie tylko przy odpowiedziach.
       const usage = this.replay && (update._meta?.usage as { inputTokens?: number } | undefined);
@@ -162,8 +164,9 @@ export class CodeStore {
       this.active = null;
       return;
     }
-    if (this.#unused?.folder !== folder || this.#unused.items.length > 0) this.#unused = new Session(folder);
-    const session = this.#unused;
+    let session = this.#unused?.items.length === 0 ? this.#unused : null;
+    if (session?.folder !== folder) session = new Session(folder, null, session?.draft);
+    this.#unused = session;
     session.model = this.model?.name ?? '';
     session.context = this.context;
     this.active = session;
@@ -171,7 +174,7 @@ export class CodeStore {
     this.#attach(session).catch(() => {});
   }
 
-  async resume(id: string) {
+  async open(id: string) {
     let session = this.#open.get(id);
     if (!session) {
       const info = this.sessions.find((item) => item.id === id);
@@ -198,8 +201,11 @@ export class CodeStore {
   }
 
   stop() {
-    const session = this.active;
-    if (!session?.busy) return;
+    if (this.active) this.#stop(this.active);
+  }
+
+  #stop(session: Session) {
+    if (!session.busy) return;
     const { turn } = session;
     if (turn && !turn.sent) return session.finish(turn, { stopReason: 'cancelled' });
     if (turn) turn.stopped = true;
@@ -217,12 +223,12 @@ export class CodeStore {
     this.#peer?.respond(permission.id, { outcome: { outcome: 'selected', optionId }, ...(answers && { answers }) });
   }
 
-  async setMode(modeId: string) {
+  async setMode(mode: string) {
     const session = this.active;
     if (!session) return;
-    const peer = await this.#attach(session);
-    await peer.request('session/set_mode', { sessionId: session.id, modeId });
-    session.mode = modeId;
+    session.mode = mode;
+    // W zaczętej sesji od razu, żeby zmiana dotyczyła także trwającej pracy.
+    if (session.saved) await this.#applyMode(await this.#attach(session), session);
   }
 
   async setModel(name: string, context: number) {
@@ -239,7 +245,6 @@ export class CodeStore {
       }
       return this.restart();
     }
-    await this.#applyModel(await this.#attach(session), session);
   }
 
   async rename(id: string, title: string) {
@@ -249,9 +254,10 @@ export class CodeStore {
   }
 
   async remove(id: string) {
+    const session = this.#open.get(id);
+    if (session) this.#stop(session);
     const peer = await this.#connect();
     await peer.request('session/delete', { sessionId: id, _meta: { cwd: this.#folderOf(id) } });
-    const session = this.#open.get(id);
     this.#open.delete(id);
     if (session) this.#links.delete(session);
     this.#list(this.sessions.filter((item) => item.id !== id));
@@ -278,7 +284,7 @@ export class CodeStore {
     );
     if (!listed) return;
     const found = listed.sessions.map(({ sessionId, title, updatedAt }) => ({
-      id: sessionId, folder, title, updatedAt: Date.parse(updatedAt),
+      id: sessionId, folder, title: title === '(session)' ? 'Bez nazwy' : title, updatedAt: Date.parse(updatedAt),
     }));
     // Sesja, która dopiero zaczęła pierwszą odpowiedź, mogła jeszcze nie trafić na dysk.
     const others = this.sessions.filter(
@@ -292,7 +298,9 @@ export class CodeStore {
     session.turn = turn;
     try {
       const peer = await this.#attach(session);
+      // Dopiero teraz, bo każda taka zmiana zapisuje sesję na dysku, nawet jeszcze pustą.
       await this.#applyModel(peer, session);
+      await this.#applyMode(peer, session);
       if (session.turn !== turn) return; // zatrzymane przed wysłaniem
       turn.sent = true;
       if (!session.saved) {
@@ -345,14 +353,13 @@ export class CodeStore {
       session.id = state.sessionId;
       this.#open.set(session.id, session);
     }
-    session.modelId = state.models.currentModelId;
+    session.current = { model: state.models.currentModelId, mode: state.modes.currentModeId };
     if (!session.model) {
-      const variant = this.#variants.find((item) => modelId(item) === session.modelId);
+      const variant = this.#variants.find((item) => modelId(item) === session.current.model);
       session.model = variant?.model ?? this.model!.name;
       session.context = variant?.context ?? this.context;
     }
-    await this.#applyModel(peer, session);
-    session.mode = state.modes.currentModeId;
+    session.mode ||= session.current.mode;
     return peer;
   }
 
@@ -367,9 +374,19 @@ export class CodeStore {
       await ipc.variant(variant.model, variant.context);
       this.#prepared.add(variant.id);
     }
-    if (session.modelId === modelId(variant)) return;
-    await peer.request('session/set_model', { sessionId: session.id, modelId: modelId(variant) });
-    session.modelId = modelId(variant);
+    const model = modelId(variant);
+    if (session.current.model === model) return;
+    await peer.request('session/set_model', { sessionId: session.id, modelId: model });
+    session.current.model = model;
+  }
+
+  async #applyMode(peer: Peer, session: Session) {
+    // W pętli, bo użytkownik może zmienić zdanie, zanim Qwen Code odpowie.
+    while (session.current.mode !== session.mode) {
+      const { mode } = session;
+      await peer.request('session/set_mode', { sessionId: session.id, modeId: mode });
+      session.current.mode = mode;
+    }
   }
 
   #connect(): Promise<Peer> {

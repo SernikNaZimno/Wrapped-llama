@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { formatDuration } from '../util/format';
+
   /** Pierwsze słowo może przyjść po minucie, gdy model dopiero wczytuje się do pamięci. */
-  let { since }: { since: number } = $props();
+  let { since, label = 'Czekam na model…' }: { since: number; label?: string } = $props();
 
   let now = $state(Date.now());
   const seconds = $derived(Math.floor((now - since) / 1000));
@@ -13,7 +15,7 @@
 
 <div role="status">
   <span class="dot"></span>
-  {#if seconds >= 3}<span>Czekam na model… {seconds} s</span>{/if}
+  {#if seconds >= 3}<span>{label} {formatDuration(seconds * 1000)}</span>{/if}
 </div>
 
 <style>

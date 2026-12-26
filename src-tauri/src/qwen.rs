@@ -19,7 +19,7 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use crate::job::Job;
 use crate::ollama::{Model, variant_name};
@@ -35,6 +35,8 @@ const STOP_LIMIT: Duration = Duration::from_secs(2);
 /// Tyle czekamy na resztę danych, gdy proces już się skończył (albo na odwrót).
 const DRAIN_LIMIT: Duration = Duration::from_millis(500);
 const TAIL_LINES: usize = 20;
+/// To, co program wypisał wcześniej, nie ma związku z jego końcem.
+const TAIL_AGE: Duration = Duration::from_secs(5);
 
 /// Wariant modelu, z którego może korzystać Qwen Code.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -272,27 +274,31 @@ async fn read_lines(stream: impl AsyncRead + Unpin, mut on_line: impl FnMut(Stri
 
 /// Ostatnie linie, które nie były wiadomościami. Zwykle mówią, czemu program się skończył.
 #[derive(Default)]
-struct Tail(Mutex<VecDeque<String>>);
+struct Tail(Mutex<VecDeque<(Instant, String)>>);
 
 impl Tail {
     fn push(&self, line: &str) {
-        if line.is_empty() {
+        if line.is_empty() || is_warning(line) {
             return;
         }
         let mut lines = lock(&self.0);
         if lines.len() == TAIL_LINES {
             lines.pop_front();
         }
-        lines.push_back(line.chars().take(500).collect());
+        lines.push_back((Instant::now(), line.chars().take(500).collect()));
     }
 
     fn reason(&self, status: Option<ExitStatus>) -> String {
-        let mut lines: Vec<String> = lock(&self.0).iter().cloned().collect();
-        if let Some(code) = status.and_then(|status| status.code()) {
-            lines.push(format!("Proces zakończył się z kodem {code}."));
-        }
+        let code = status.and_then(|status| status.code()).map(|code| format!(" (kod {code})")).unwrap_or_default();
+        let mut lines = vec![format!("Qwen Code zakończyło pracę{code}.")];
+        lines.extend(lock(&self.0).iter().filter(|(time, _)| time.elapsed() < TAIL_AGE).map(|(_, line)| line.clone()));
         lines.join("\n")
     }
+}
+
+/// Ostrzeżenia Node.js i Qwen Code pojawiają się przy każdym starcie i nie są powodem zakończenia.
+fn is_warning(line: &str) -> bool {
+    ["Warning:", "(node:", "(Use `node --trace"].iter().any(|start| line.starts_with(start))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -302,7 +308,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use std::os::windows::io::AsRawHandle;
-    use std::time::Instant;
 
     use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -418,6 +423,8 @@ mod tests {
     /// Agent zastępczy: odsyła to, co dostał, razem z tym, co widzi w swoim środowisku.
     const AGENT: &str = r#"
         console.log('(node:1) ostrzeżenie, które nie jest JSON-em');
+        console.error('Warning: Node.js 24 can cause high memory usage.');
+        process.emitWarning('coś starego');
         const lines = require('node:readline').createInterface({ input: process.stdin });
         lines.on('line', (line) => {
             const { method, params } = JSON.parse(line);
@@ -480,8 +487,17 @@ mod tests {
         let mut agent = Agent::start();
         agent.process.send(json!({ "method": "awaria" }).to_string());
         let Event::End(reason) = agent.next().await else { panic!("proces nadal działa") };
-        assert!(reason.contains("Zażółć: brak pliku"), "{reason}");
-        assert!(reason.contains("kodem 3"), "{reason}");
+        // Bez ostrzeżeń, które Node.js i Qwen Code wypisują przy każdym starcie.
+        assert_eq!(reason, "Qwen Code zakończyło pracę (kod 3).\nZażółć: brak pliku");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn powodem_nie_jest_to_co_program_wypisal_dawno_temu() {
+        let tail = Tail::default();
+        tail.push("INFO: przy starcie");
+        tokio::time::advance(Duration::from_secs(60)).await;
+        tail.push("Brak pamięci");
+        assert_eq!(tail.reason(None), "Qwen Code zakończyło pracę.\nBrak pamięci");
     }
 
     #[tokio::test(flavor = "multi_thread")]

@@ -8,10 +8,19 @@
   const NEAR = 48;
   let atBottom = $state(true);
   let view: HTMLElement;
+  let position = 0;
 
   export function toBottom() {
     atBottom = true;
     view.scrollTop = view.scrollHeight;
+  }
+
+  /** Od dołu odrywa tylko ruch w górę; oddala się on też sam, gdy przybywa treści. */
+  function onscroll() {
+    const below = view.scrollHeight - view.scrollTop - view.clientHeight;
+    if (view.scrollTop < position && below > 1) atBottom = false;
+    else if (below < NEAR) atBottom = true;
+    position = view.scrollTop;
   }
 
   /** Trzyma dół rozmowy, gdy przybywa tekstu, dopóki użytkownik sam nie przewinie w górę. */
@@ -26,11 +35,7 @@
 </script>
 
 <div class="frame">
-  <div
-    class="view"
-    {@attach follow}
-    onscroll={() => (atBottom = view.scrollHeight - view.scrollTop - view.clientHeight < NEAR)}
-  >
+  <div class="view" {@attach follow} {onscroll}>
     <div class="column">{@render children()}</div>
   </div>
   {#if !atBottom}

@@ -138,7 +138,7 @@ const agentScripts = (folder) => {
     awaria: [{ content: 'To się zaraz urwie', broken: true }],
     // Bez tego po przerwanym pytaniu odezwałby się skrypt poprzedniego.
     'dzień dobry': ['Dzień dobry.'],
-    powoli: [{ content: Array.from({ length: 2000 }, (_, i) => `słowo${i + 1} `), delay: 40 }],
+    powoli: [{ content: Array.from({ length: 2000 }, (_, i) => `słowo${i + 1} `), delay: 15 }],
   };
 };
 
@@ -228,6 +228,8 @@ export async function fakeOllama({ models = MODELS, folder = '' } = {}) {
 
   return {
     host: `127.0.0.1:${server.address().port}`,
+    /** Lista zainstalowanych modeli; można ją zmieniać w trakcie. */
+    models,
     requests,
     chats: () => requests.filter((request) => request.path === '/api/chat').map((request) => request.body),
     writing: () => writing,

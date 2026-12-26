@@ -1,17 +1,19 @@
 <script lang="ts">
   import Markdown from '../markdown/Markdown.svelte';
   import type { Message } from '../types';
+  import Bubble from '../ui/Bubble.svelte';
   import Icon from '../ui/Icon.svelte';
   import { report } from '../ui/notices.svelte';
+  import Problem from '../ui/Problem.svelte';
+  import Thinking from '../ui/Thinking.svelte';
+  import Waiting from '../ui/Waiting.svelte';
   import { formatCount, speed } from '../util/format';
-  import Waiting from './Waiting.svelte';
 
   /** `onretry` jest tylko przy ostatniej odpowiedzi, bo tylko ją można napisać od nowa. */
   let { message, onretry }: { message: Message; onretry?: () => void } = $props();
 
   const writing = $derived(message.status === 'streaming');
   const thinking = $derived(writing && !message.content);
-  let showThinking = $state(false);
   let copied = $state(false);
 
   async function copy() {
@@ -22,19 +24,11 @@
 </script>
 
 {#if message.role === 'user'}
-  <div class="user" data-role="user">
-    {#each message.images as id (id)}
-      <img src="http://img.localhost/{id}" alt="Obraz z wiadomości" />
-    {/each}
-    {#if message.content}<div class="bubble">{message.content}</div>{/if}
-  </div>
+  <Bubble text={message.content} images={message.images.map((id) => `http://img.localhost/${id}`)} />
 {:else}
   <div class="reply" data-role="assistant">
     {#if message.thinking}
-      <details class="thinking" bind:open={showThinking}>
-        <summary class={{ live: thinking }}><Icon name="bulb" size={16} />{thinking ? 'Myślę…' : 'Myślenie'}</summary>
-        {#if showThinking}<div><Markdown text={message.thinking} live={thinking} /></div>{/if}
-      </details>
+      <Thinking text={message.thinking} live={thinking} />
     {:else if thinking}
       <Waiting since={message.createdAt} />
     {/if}
@@ -42,11 +36,7 @@
     {#if message.content}<Markdown text={message.content} live={writing} />{/if}
 
     {#if message.status === 'error'}
-      <div class="problem" role="alert">
-        <Icon name="alert" />
-        <span>{message.error}</span>
-        {#if onretry}<button class="secondary" onclick={onretry}>Ponów</button>{/if}
-      </div>
+      <Problem action="Ponów" onaction={onretry}>{message.error}</Problem>
     {/if}
 
     {#if !writing}
@@ -74,74 +64,11 @@
 {/if}
 
 <style>
-  .user {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 8px;
-    margin: 0 0 22px 60px;
-  }
-  .bubble {
-    max-width: 100%;
-    box-sizing: border-box;
-    padding: 10px 16px;
-    border-radius: 18px;
-    background: var(--surface-2);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  img {
-    max-width: min(320px, 100%);
-    max-height: 240px;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-  }
   .reply {
     margin-bottom: 26px;
   }
-  .thinking {
-    margin-bottom: 12px;
-    color: var(--text-2);
-    font-size: 14px;
-  }
-  summary {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: -8px;
-    padding: 4px 10px 4px 8px;
-    border-radius: 8px;
-    cursor: pointer;
-    user-select: none;
-  }
-  summary:hover {
-    background: var(--hover);
-  }
-  .live {
-    animation: pulse 1.6s ease-in-out infinite;
-  }
-  .thinking div {
-    margin: 6px 0 14px;
-    padding-left: 14px;
-    border-left: 2px solid var(--border);
-  }
-  .problem {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  .reply > :global([role='alert']) {
     margin-top: 12px;
-    padding: 9px 10px 9px 14px;
-    border: 1px solid var(--danger-border);
-    border-radius: 13px;
-    background: var(--danger-bg);
-    font-size: 14px;
-  }
-  .problem > :global(svg) {
-    color: var(--danger);
-  }
-  .problem span {
-    flex: 1;
-    overflow-wrap: anywhere;
   }
   .actions {
     display: flex;

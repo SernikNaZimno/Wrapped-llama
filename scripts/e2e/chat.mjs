@@ -3,31 +3,25 @@ import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { launch, OUT, sleep } from './app.mjs';
+import { OUT, sleep } from './app.mjs';
 import { fakeOllama } from './fake-ollama.mjs';
+import { eventually, scenario } from './kit.mjs';
 
 const dataDir = path.join(OUT, 'czat');
 rmSync(dataDir, { recursive: true, force: true });
 const ollama = await fakeOllama();
-const start = () => launch({ dataDir, env: { OLLAMA_HOST: ollama.host } });
+const test = scenario('czat', () => ollama.close());
+const { step, shot, button } = test;
+const options = { dataDir, env: { OLLAMA_HOST: ollama.host } };
+await test.start(options);
 
-let app = await start();
-let { page } = app;
-page.setDefaultTimeout(6000);
-
-const composer = () => page.getByRole('textbox', { name: 'Wiadomość' });
-const chats = () => page.getByRole('navigation', { name: 'Rozmowy' });
+const composer = () => test.page.getByRole('textbox', { name: 'Wiadomość' });
+const chats = () => test.page.getByRole('navigation', { name: 'Rozmowy' });
 const chat = (title) => chats().getByRole('button', { name: title, exact: true });
-const replies = () => page.locator('[data-role=assistant]');
-const button = (name) => page.getByRole('button', { name, exact: true });
-const shot = (name) => page.screenshot({ path: path.join(OUT, `czat-${name}.png`) });
+const replies = () => test.page.locator('[data-role=assistant]');
 const ask = async (text) => {
   await composer().fill(text);
   await composer().press('Enter');
-};
-const eventually = async (what, check) => {
-  for (const end = Date.now() + 6000; Date.now() < end; await sleep(40)) if (await check()) return;
-  throw new Error(`Nie doczekano się: ${what}`);
 };
 
 /** Jednokolorowy obrazek PNG o podanym boku. */
@@ -48,23 +42,9 @@ function png(side) {
   return Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', pixels), chunk('IEND', Buffer.alloc(0))]);
 }
 
-const step = async (name, action) => {
-  const from = Date.now();
-  try {
-    await action();
-    console.log(`ok   ${name} (${Date.now() - from} ms)`);
-  } catch (error) {
-    await shot('blad').catch(() => {});
-    console.log(`BŁĄD ${name}\n${error.stack}\nkonsola: ${app.errors.join('\n')}\naplikacja: ${app.output()}`);
-    app.kill();
-    ollama.close();
-    process.exit(1);
-  }
-};
-
 await step('start pokazuje model i pusty czat', async () => {
-  await page.getByRole('button', { name: /^Model: lama-testowa:7b/ }).waitFor();
-  await page.getByText('Ollama 0.0.0-test').waitFor();
+  await test.page.getByRole('button', { name: /^Model: lama-testowa:7b/ }).waitFor();
+  await test.page.getByText('Ollama 0.0.0-test').waitFor();
   assert.equal(await composer().evaluate((element) => element === document.activeElement), true, 'fokus w polu wiadomości');
   await shot('start');
 });
@@ -84,7 +64,7 @@ await step('wysłanie wiadomości tworzy czat z odpowiedzią', async () => {
 });
 
 await step('odpowiedź z kodem, tabelą i linkiem', async () => {
-  await page.keyboard.press('Control+n');
+  await test.page.keyboard.press('Control+n');
   await ask('Pokaż kod');
   await replies().locator('td', { hasText: '2009' }).waitFor();
   await button('Zatrzymaj').waitFor({ state: 'detached' });
@@ -95,7 +75,7 @@ await step('odpowiedź z kodem, tabelą i linkiem', async () => {
 });
 
 await step('myślenie jest zwinięte', async () => {
-  await page.keyboard.press('Control+n');
+  await test.page.keyboard.press('Control+n');
   await ask('pomyśl chwilę');
   await replies().getByText('Wynik to 42.').waitFor();
   const thought = replies().getByText('Najpierw sprawdzam');
@@ -105,7 +85,7 @@ await step('myślenie jest zwinięte', async () => {
 });
 
 await step('przełączanie czatów nie przerywa odpowiedzi', async () => {
-  await page.keyboard.press('Control+n');
+  await test.page.keyboard.press('Control+n');
   await ask('Pisz powoli');
   await replies().getByText('słowo5 ').waitFor();
   await chat('Cześć, lamo!').click();
@@ -119,14 +99,14 @@ await step('przełączanie czatów nie przerywa odpowiedzi', async () => {
 });
 
 await step('zatrzymanie klawiszem Esc zostawia tekst', async () => {
-  await page.keyboard.press('Escape');
+  await test.page.keyboard.press('Escape');
   await replies().getByText('Zatrzymano').waitFor();
   await eventually('rozłączenie z Ollamą', () => ollama.writing() === 0);
   assert.match(await replies().innerText(), /słowo15 /);
 });
 
 await step('błąd w połowie: tekst zostaje, można ponowić', async () => {
-  await page.keyboard.press('Control+n');
+  await test.page.keyboard.press('Control+n');
   await ask('awaria');
   await replies().getByText('To się zaraz').waitFor();
   await replies().getByText('model runner has unexpectedly stopped').waitFor();
@@ -139,61 +119,61 @@ await step('błąd w połowie: tekst zostaje, można ponowić', async () => {
 });
 
 await step('zmiana modelu dotyczy tylko tego czatu', async () => {
-  await page.getByRole('button', { name: /^Model:/ }).click();
+  await test.page.getByRole('button', { name: /^Model:/ }).click();
   await shot('modele');
-  await page.getByRole('menuitemradio', { name: /mala-lama/ }).click();
+  await test.page.getByRole('menuitemradio', { name: /mala-lama/ }).click();
   await ask('drugie pytanie');
   await replies().getByText('Odpowiedź na: drugie pytanie').waitFor();
   const last = ollama.chats().at(-1);
   // Ten model nie umie „myśleć”, a Ollama odrzuciłaby taką prośbę.
   assert.deepEqual([last.model, 'think' in last, last.options.num_ctx], ['ktos/mala-lama:latest', false, 8192]);
   await chat('Cześć, lamo!').click();
-  await page.getByRole('button', { name: /^Model: lama-testowa:7b/ }).waitFor();
+  await test.page.getByRole('button', { name: /^Model: lama-testowa:7b/ }).waitFor();
 });
 
 await step('obraz trafia do modelu i zostaje w historii', async () => {
   const small = png(10);
-  await page.locator('input[type=file]').setInputFiles([
+  await test.page.locator('input[type=file]').setInputFiles([
     { name: 'maly.png', mimeType: 'image/png', buffer: small },
     { name: 'duzy.png', mimeType: 'image/png', buffer: png(3000) },
     { name: 'popsuty.png', mimeType: 'image/png', buffer: Buffer.from('to nie jest obraz') },
   ]);
-  await eventually('dwa dobre obrazy', async () => (await page.getByAltText('Dodany obraz').count()) === 2);
-  await page.getByText('Nie udało się odczytać tego obrazu.').waitFor();
+  await eventually('dwa dobre obrazy', async () => (await test.page.getByAltText('Dodany obraz').count()) === 2);
+  await test.page.getByText('Nie udało się odczytać tego obrazu.').waitFor();
   await shot('obrazy');
   await ask('Co tu widać?');
   await replies().getByText('Odpowiedź na: Co tu widać?').waitFor();
   // Mały idzie bez zmian, za duży jest zmniejszony, żeby model nie liczył go w nieskończoność.
   const { images } = ollama.chats().at(-1).messages.at(-1);
   assert.deepEqual([images.length, images[0]], [2, small.toString('base64')]);
-  const widths = () => page.locator('[data-role=user] img').evaluateAll((all) => all.map((image) => image.naturalWidth));
+  const widths = () => test.page.locator('[data-role=user] img').evaluateAll((all) => all.map((image) => image.naturalWidth));
   await eventually('obrazy z bazy', async () => String(await widths()) === '10,1568');
 });
 
 await step('szukanie w treści', async () => {
-  await page.keyboard.press('Control+k');
-  await page.keyboard.type('unexpectedly');
+  await test.page.keyboard.press('Control+k');
+  await test.page.keyboard.type('unexpectedly');
   await chats().getByText('Nic nie znaleziono').waitFor();
-  await page.getByRole('searchbox').fill('odpowiedz na');
+  await test.page.getByRole('searchbox').fill('odpowiedz na');
   await chat('Cześć, lamo!').waitFor();
   assert.equal(await chat('Pokaż kod').count(), 0);
-  await page.getByRole('searchbox').press('Escape');
+  await test.page.getByRole('searchbox').press('Escape');
   await chat('Pokaż kod').waitFor();
 });
 
 await step('zmiana nazwy i usunięcie', async () => {
   await chat('Pokaż kod').hover();
   await button('Opcje: Pokaż kod').click();
-  await page.getByRole('menuitem', { name: 'Zmień nazwę' }).click();
-  const field = page.getByRole('textbox', { name: 'Nazwa czatu' });
+  await test.page.getByRole('menuitem', { name: 'Zmień nazwę' }).click();
+  const field = test.page.getByRole('textbox', { name: 'Nazwa', exact: true });
   await field.fill('Rust na start');
   await field.press('Enter');
   await chat('Rust na start').waitFor();
 
   await chat('awaria').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Usuń' }).click();
+  await test.page.getByRole('menuitem', { name: 'Usuń' }).click();
   await shot('usuwanie');
-  await page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click();
+  await test.page.getByRole('dialog').getByRole('button', { name: 'Usuń' }).click();
   await chat('awaria').waitFor({ state: 'detached' });
 });
 
@@ -210,32 +190,22 @@ await step('link nie zabiera okna aplikacji', async () => {
 });
 
 await step('po ponownym uruchomieniu czaty są na miejscu', async () => {
-  assert.deepEqual(app.errors, []);
-  await app.close();
-  app = await start();
-  ({ page } = app);
-  page.setDefaultTimeout(6000);
+  assert.deepEqual(test.app.errors, []);
+  await test.start(options);
   await chat('Rust na start').click();
   await replies().locator('td', { hasText: '2009' }).waitFor();
   assert.equal(await chat('awaria').count(), 0);
 });
 
 await step('po nagłym zamknięciu zostaje część odpowiedzi', async () => {
-  await page.keyboard.press('Control+n');
+  await test.page.keyboard.press('Control+n');
   await ask('Bardzo powoli');
   await replies().getByText('słowo60 ').waitFor();
-  app.kill();
-  await sleep(300);
-  app = await start();
-  ({ page } = app);
-  page.setDefaultTimeout(6000);
+  await test.start(options, { kill: true });
   await chat('Bardzo powoli').click();
   await replies().getByText('słowo10 ').waitFor();
   await replies().getByText('Zatrzymano').waitFor();
   assert.equal(await button('Zatrzymaj').count(), 0);
 });
 
-assert.deepEqual(app.errors, []);
-await app.close();
-ollama.close();
-console.log('Czat: wszystko działa.');
+await test.end();

@@ -111,12 +111,6 @@ pub fn qwen_send(qwen: State<'_, Qwen>, message: String) -> Reply<()> {
     qwen.send(message)
 }
 
-#[tauri::command]
-pub async fn qwen_stop(qwen: State<'_, Qwen>) -> Reply<()> {
-    qwen.stop().await;
-    Ok(())
-}
-
 /// Przygotowuje model z większym kontekstem i zwraca nazwę, pod którą zna go Qwen Code.
 #[tauri::command]
 pub async fn ensure_variant(chats: State<'_, Chats>, model: String, context: u32) -> Reply<String> {
