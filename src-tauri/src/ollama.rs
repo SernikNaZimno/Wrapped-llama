@@ -394,6 +394,7 @@ fn decode_line(line: &[u8], events: &mut Vec<Event>) {
 
 #[cfg(test)]
 pub mod testing {
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -441,8 +442,17 @@ pub mod testing {
     }
 
     /// Zwalnia wolny port, żeby pod tym adresem na razie nic nie działało.
+    /// Adres, pod którym nic nie nasłuchuje. Spoza puli portów tymczasowych Windows (od 49152),
+    /// bo klient mógłby dostać z niej ten sam port i połączyć się sam ze sobą.
     pub fn free_address() -> String {
-        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string()
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        loop {
+            let port = 20_000 + (std::process::id() * 7 + NEXT.fetch_add(1, Ordering::Relaxed)) % 20_000;
+            let address = format!("127.0.0.1:{port}");
+            if std::net::TcpListener::bind(&address).is_ok() {
+                return address;
+            }
+        }
     }
 
     /// Prosta Ollama pod podanym adresem: podaje wersję, a na każde inne zapytanie odsyła `reply`.
@@ -595,10 +605,8 @@ mod tests {
 
     #[tokio::test]
     async fn brak_serwera_to_offline() {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", listener.local_addr().unwrap());
-        drop(listener);
-        assert_eq!(Ollama::new(base).version().await, Err(Error::Offline));
+        let ollama = Ollama::new(format!("http://{}", free_address()));
+        assert_eq!(ollama.version().await, Err(Error::Offline));
     }
 
     #[tokio::test]
