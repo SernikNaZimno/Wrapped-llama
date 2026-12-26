@@ -1,0 +1,36 @@
+{
+  "name": "wrapped-llama",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Czat z lokalnymi modelami Ollamy i panel Qwen Code w jednym lekkim oknie",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "test": "vitest run",
+    "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "tauri": "tauri",
+    "app": "tauri dev",
+    "dist": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.0.0",
+    "@tauri-apps/plugin-opener": "^2.0.0",
+    "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.4"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.0",
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

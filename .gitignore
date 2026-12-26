@@ -2,7 +2,8 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/schemas/
-scripts/e2e/.out/
+.superpowers/
 *.log
 .DS_Store
 Thumbs.db
+scripts/e2e/.out/

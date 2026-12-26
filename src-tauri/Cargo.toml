@@ -1,0 +1,56 @@
+[package]
+name = "wrapped-llama"
+version = "0.1.0"
+description = "Czat z lokalnymi modelami Ollamy i panel Qwen Code"
+authors = ["SernikNaZimno"]
+edition = "2024"
+rust-version = "1.94"
+
+[lib]
+name = "wrapped_llama"
+crate-type = ["rlib"]
+
+[features]
+# Domyślnie okno wczytuje wbudowane pliki z ../dist. `tauri dev` wyłącza tę cechę
+# i korzysta z serwera Vite.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2.13"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-opener = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-window-state = "2.5"
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio-util = "0.7"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+# Mały plik wynikowy. Celowo bez panic = "abort": awaria jednego zadania
+# (np. strumienia z Ollamy) nie może zamknąć całej aplikacji.
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+
+# Szybsza kompilacja i linkowanie w trakcie prac.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

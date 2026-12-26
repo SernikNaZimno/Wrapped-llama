@@ -38,7 +38,7 @@
 
 ---
 
-### Zadanie 1: szkielet, okno, ikona
+### Task 1: szkielet, okno, ikona
 
 **Pliki:** `package.json`, `vite.config.ts`, `svelte.config.js`, `tsconfig.json`, `index.html`, `src/main.ts`, `src/App.svelte`, `src/app.css`, `src-tauri/{Cargo.toml,tauri.conf.json,build.rs,capabilities/default.json}`, `src-tauri/src/{main.rs,lib.rs,paths.rs,window.rs}`, `src-tauri/icons/*`, `.gitignore`.
 
@@ -48,7 +48,7 @@
 - [ ] Szkielet, ikona z `icons/icon.svg`, `npm run check` i `cargo test` przechodzą.
 - [ ] Aplikacja uruchamia się i pokazuje okno (zrzut przez CDP). Commit, push.
 
-### Zadanie 2: baza czatów
+### Task 2: baza czatów
 
 **Pliki:** `src-tauri/src/db.rs`.
 
@@ -57,7 +57,7 @@
 - [ ] Testy (najpierw czerwone): czat i wiadomości wracają w kolejności; lista od najnowszego; nowa wiadomość przesuwa czat na górę; usunięcie czatu usuwa wiadomości, obrazy i wpisy wyszukiwarki; szukanie znajduje tytuł i treść, początek słowa, bez względu na wielkość liter i polskie znaki (`zolw` znajduje `Żółw`); znaki specjalne w zapytaniu (`"`, `*`, `-`) nie dają błędu; po ponownym otwarciu wiadomość `streaming` staje się `stopped` i zachowuje treść.
 - [ ] Implementacja: SQLite w trybie WAL, FTS5 bez kopii treści. Commit.
 
-### Zadanie 3: klient Ollamy
+### Task 3: klient Ollamy
 
 **Pliki:** `src-tauri/src/ollama.rs`.
 
@@ -66,7 +66,7 @@
 - [ ] Testy na lokalnym serwerze HTTP w teście: strumień pocięty w połowie linii i w połowie znaku UTF-8 składa się poprawnie; `{"error": ...}` w strumieniu i kod 4xx/5xx dają błąd z treścią Ollamy; przerwanie kończy czytanie; `variant_name("huihui_ai/x:latest", 32768) == "wrapped-llama/huihui_ai-x-latest:32k"`; warianty nie trafiają na listę; `OLLAMA_HOST` w postaciach `host`, `host:port`, `http://host:port`, `0.0.0.0`.
 - [ ] `ensure_running`: gdy serwer nie odpowiada, uruchamia aplikację Ollamy, a gdy jej nie ma, `ollama serve` w ukryciu; czeka do 20 s. Commit.
 
-### Zadanie 4: komendy czatu
+### Task 4: komendy czatu
 
 **Pliki:** `src-tauri/src/{chat.rs,lib.rs}`.
 
@@ -75,7 +75,7 @@
 - [ ] Testy: tytuł z pierwszej wiadomości (pierwsza niepusta linia, do 60 znaków, cięcie na słowie); zatrzymanie zapisuje część odpowiedzi jako `stopped`; błąd w połowie zapisuje część i treść błędu; druga wiadomość do czatu, który jeszcze odpowiada, jest odrzucana; zapis częściowy co 2 s.
 - [ ] Porcje tekstu łączone co ok. 30 ms, żeby nie zalewać okna. Commit.
 
-### Zadanie 5: okno czatu i historia
+### Task 5: okno czatu i historia
 
 **Pliki:** `src/lib/{ipc.ts,types.ts}`, `src/lib/chat/{store.svelte.ts,ChatView.svelte,Message.svelte}`, `src/lib/ui/{Sidebar,Composer,ModelPicker,Menu,Icon}.svelte`, `src/lib/markdown/{render.ts,Markdown.svelte,highlight.ts}`, `src/lib/util/{dates,shortcuts,images}.ts`.
 
@@ -85,7 +85,7 @@
 - [ ] Skróty: Ctrl+N nowa rozmowa, Ctrl+K szukaj, Ctrl+1/Ctrl+2 zakładki, Esc zatrzymaj, Enter wyślij, Shift+Enter nowa linia.
 - [ ] E2E na atrapie Ollamy (`scripts/e2e/`): wysłanie, zatrzymanie, przełączenie czatu w trakcie odpowiedzi, szukanie, zmiana nazwy, usunięcie, restart aplikacji zachowuje czaty. Commit, push.
 
-### Zadanie 6: proces Qwen Code
+### Task 6: proces Qwen Code
 
 **Pliki:** `src-tauri/src/{acp.rs,qwen.rs}`.
 
@@ -94,7 +94,7 @@
 - [ ] Testy: `locate(PATH)` znajduje `cli-entry.js` obok `qwen.cmd` i `node.exe`, a przy braku mówi, czego brakuje; `overlay(models, base)` zawiera tylko modele z narzędziami, `contextWindowSize` równe kontekstowi wariantu, długi limit czasu i wyłączone zapytania w tle; JSON-RPC: odpowiedzi trafiają do właściwych zapytań, żądania agenta idą do okna, koniec procesu kończy oczekujące zapytania błędem.
 - [ ] Proces bez okna konsoli, kończy się razem z aplikacją (Job Object). Commit.
 
-### Zadanie 7: zapis sesji Code
+### Task 7: zapis sesji Code
 
 **Pliki:** `src/lib/code/{transcript.ts,store.svelte.ts}`, `src/lib/util/diff.ts`, `src/lib/code/fixtures/*.jsonl`.
 
@@ -103,7 +103,7 @@
 - [ ] Testy na nagranym ruchu ACP (ścieżki zastąpione przykładowymi): porcje tekstu łączą się w jeden element; pusty tekst nic nie dodaje; `tool_call_update` zmienia tylko podane pola; odtworzona sesja daje ten sam układ co na żywo; tekst podagentów nie miesza się z odpowiedzią; diff: dodanie, usunięcie, zmiana, nowy plik, plik 20 tys. linii poniżej 200 ms.
 - [ ] Commit.
 
-### Zadanie 8: panel Code
+### Task 8: panel Code
 
 **Pliki:** `src/lib/code/{CodeView,ToolCall,Permission,Diff,Start}.svelte`.
 
@@ -112,12 +112,12 @@
 - [ ] Wyniki narzędzi skracane w oknie do 400 linii z przyciskiem „Pokaż więcej”.
 - [ ] E2E z prawdziwym Qwen Code i atrapą modelu: folder `Zażółć gęślą jaźń`, utworzenie pliku po zgodzie, odmowa nie zmienia pliku, komenda, zatrzymanie, wznowienie sesji po restarcie, zabicie procesu w trakcie sesji. Commit, push.
 
-### Zadanie 9: wygląd i wydajność
+### Task 9: wygląd i wydajność
 
 - [ ] Zrzuty obu motywów, wąskie okno, skalowanie 150%.
 - [ ] Pomiary wersji release: czas do gotowego okna, pamięć w spoczynku, odpowiedź 20 tys. znaków bez zacięć, czat z 500 wiadomościami, lista 2000 czatów. Wyniki do README.
 
-### Zadanie 10: instalator i skrót
+### Task 10: instalator i skrót
 
 - [ ] NSIS dla bieżącego użytkownika, skróty na pulpicie i w menu Start, README.
 - [ ] Instalacja i uruchomienie ze skrótu, rozmowa z prawdziwym modelem, sesja Code z prawdziwym modelem.

@@ -1,0 +1,18 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fbf9f5, #211e1b);
+  --bg-side: light-dark(#f3efe8, #1a1815);
+  --surface: light-dark(#ffffff, #2b2723);
+  --surface-2: light-dark(#f0ebe2, #322d28);
+  --border: light-dark(#e4ddd1, #3d3731);
+  --text: light-dark(#25211c, #efe9df);
+  --text-2: light-dark(#6b645a, #b3aa9d);
+  --accent: light-dark(#a8324a, #c24a62);
+  font: 15px/1.6 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+}
