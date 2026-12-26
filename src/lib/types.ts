@@ -1,4 +1,4 @@
-// Dane z Rusta. Nazwy pól odpowiadają strukturom w db.rs, ollama.rs i chat.rs.
+// Dane z Rusta. Nazwy pól odpowiadają strukturom w db.rs, ollama.rs, chat.rs i qwen.rs.
 
 export interface ChatSummary {
   id: number;
@@ -72,4 +72,12 @@ export interface Started {
   chat: ChatSummary;
   /** Wiadomości dodane do czatu; ostatnia to pusta odpowiedź, która zaraz się zapełni. */
   messages: Message[];
+}
+
+/** Model z kontekstem wystarczającym agentowi, pod nazwą, którą zna Qwen Code. */
+export interface Variant {
+  id: string;
+  model: string;
+  context: number;
+  vision: boolean;
 }

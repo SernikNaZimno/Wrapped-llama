@@ -1,5 +1,7 @@
 //! Komendy wywoływane z okna.
 
+use std::path::PathBuf;
+
 use serde_json::json;
 use tauri::http::{Response, StatusCode, header};
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -65,6 +67,12 @@ pub fn retry_reply(
 #[tauri::command(async)]
 pub fn stop_reply(chats: State<'_, Chats>, id: i64) {
     chats.stop(id);
+}
+
+/// Qwen Code przyjmuje też folder, którego nie ma, a agent potem zakłada go sam.
+#[tauri::command(async)]
+pub fn is_folder(path: PathBuf) -> bool {
+    path.is_dir()
 }
 
 /// Uruchamia Qwen Code od nowa i zwraca modele, z których może korzystać. Wszystko, co

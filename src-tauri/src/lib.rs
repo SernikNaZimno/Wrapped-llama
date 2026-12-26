@@ -47,6 +47,7 @@ pub fn run() {
             commands::load_chat,
             commands::ollama_connect,
             commands::qwen_send,
+            commands::is_folder,
             commands::qwen_start,
             commands::qwen_stop,
             commands::rename_chat,

@@ -80,6 +80,17 @@ const agentScripts = (folder) => {
       ],
       'To był długi wynik.',
     ],
+    'wolna komenda': [
+      [
+        'run_shell_command',
+        {
+          command: 'node -e "let i = 0; setInterval(() => { console.log(\'krok \' + ++i); if (i === 3) process.exit(1); }, 700)"',
+          description: 'Trzy kroki i błąd',
+          is_background: false,
+        },
+      ],
+      'Komenda skończyła się błędem.',
+    ],
     'lista zadań': [
       ['todo_write', { todos: [{ id: '1', content: 'Krok pierwszy', status: 'in_progress' }, { id: '2', content: 'Krok drugi', status: 'pending' }] }],
       ['todo_write', { todos: [{ id: '1', content: 'Krok pierwszy', status: 'completed' }, { id: '2', content: 'Krok drugi', status: 'in_progress' }] }],
@@ -115,9 +126,18 @@ const agentScripts = (folder) => {
       ['agent', { description: 'Czytanie pliku', prompt: 'Podagencie, przeczytaj plik stary.', subagent_type: 'general-purpose' }],
       'Podagent skończył.',
     ],
+    'podagent od razu': [
+      [
+        'agent',
+        { description: 'Czytanie pliku', prompt: 'Przeczytaj plik stary.', subagent_type: 'general-purpose', run_in_background: false },
+      ],
+      'Podagent odpowiedział.',
+    ],
     'przeczytaj plik': [['read_file', { file_path: file('stary.txt') }], 'W pliku są trzy linie.'],
     'pomyśl': [{ reasoning: 'Najpierw sprawdzam, o co chodzi.', content: 'Wynik to `42`.' }],
     awaria: [{ content: 'To się zaraz urwie', broken: true }],
+    // Bez tego po przerwanym pytaniu odezwałby się skrypt poprzedniego.
+    'dzień dobry': ['Dzień dobry.'],
     powoli: [{ content: Array.from({ length: 2000 }, (_, i) => `słowo${i + 1} `), delay: 40 }],
   };
 };
