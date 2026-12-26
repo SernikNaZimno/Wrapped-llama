@@ -1,3 +1,4 @@
+mod db;
 mod paths;
 mod window;
 
