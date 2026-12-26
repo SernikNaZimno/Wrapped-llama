@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use crate::db::{ChatSummary, Db, Message, NewImage, Status, now};
-use crate::ollama::{ChatRequest, Delta, Ollama};
+use crate::ollama::{ChatRequest, Delta, Error, Ollama};
 
 const TITLE_LIMIT: usize = 60;
 const SHUTDOWN_LIMIT: Duration = Duration::from_secs(1);
@@ -219,7 +219,7 @@ async fn generate(
 
     let mut waiting = Delta::default();
     let (mut emitted, mut saved) = (Instant::now(), Instant::now());
-    let generation = ollama.chat(&request, |delta| {
+    let mut on_delta = |delta: Delta| {
         reply.content += &delta.content;
         reply.thinking += &delta.thinking;
         waiting.content += &delta.content;
@@ -234,7 +234,17 @@ async fn generate(
             let _ = db.save_reply(&reply);
             saved = Instant::now();
         }
-    });
+    };
+    let generation = async {
+        match ollama.chat(&request, &mut on_delta).await {
+            // Ktoś zamknął Ollamę między pytaniami.
+            Err(Error::Offline) => {
+                ollama.ensure_running().await?;
+                ollama.chat(&request, &mut on_delta).await
+            }
+            result => result,
+        }
+    };
     let result = tokio::select! {
         biased;
         () = stop.cancelled() => None,
@@ -279,7 +289,7 @@ mod tests {
 
     use super::*;
     use crate::db::{Role, Status};
-    use crate::ollama::testing::{Ending, Server, serve};
+    use crate::ollama::testing::{Ending, Server, free_address, serve, serve_ollama};
 
     const OPTIONS: Options = Options { think: None, context: 16384 };
 
@@ -316,7 +326,7 @@ mod tests {
     }
 
     async fn next(events: &mut UnboundedReceiver<ChatEvent>) -> ChatEvent {
-        timeout(Duration::from_secs(5), events.recv()).await.expect("brak zdarzenia przez 5 s").expect("koniec zdarzeń")
+        timeout(Duration::from_secs(10), events.recv()).await.expect("brak zdarzenia przez 10 s").expect("koniec zdarzeń")
     }
 
     async fn end(events: &mut UnboundedReceiver<ChatEvent>) -> Message {
@@ -450,6 +460,23 @@ mod tests {
         let image = chats.db.image(started.messages[0].images[0]).unwrap().unwrap();
         assert_eq!((image.mime.as_str(), image.data.as_slice()), ("image/png", b"obraz".as_slice()));
         assert_eq!(server.request.await.unwrap().body["messages"][0]["images"][0], "b2JyYXo=");
+    }
+
+    #[tokio::test]
+    async fn pytanie_uruchamia_ollame_zamknieta_w_miedzyczasie() {
+        let dir = tempfile::tempdir().unwrap();
+        let address = free_address();
+        let base = format!("http://{address}");
+        let runtime = tokio::runtime::Handle::current();
+        let ollama = Ollama::with_starter(base, move || {
+            let address = address.clone();
+            runtime.spawn(async move { serve_ollama(&address, DONE).await });
+            Ok(())
+        });
+        let chats = Chats::new(Db::open(&dir.path().join("c.db")).unwrap(), ollama);
+        let (_, mut events) = ask(&chats, question(None, "?"));
+        let reply = timeout(Duration::from_secs(15), end(&mut events)).await.unwrap();
+        assert_eq!((reply.status, reply.error), (Status::Done, None));
     }
 
     #[tokio::test]

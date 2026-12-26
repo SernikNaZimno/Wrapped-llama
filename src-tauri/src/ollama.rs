@@ -81,21 +81,37 @@ pub struct Delta {
 pub struct Ollama {
     http: Client,
     base: String,
+    start: Box<dyn Fn() -> Result<()> + Send + Sync>,
 }
 
 impl Ollama {
+    /// Serwer z `OLLAMA_HOST`. Gdy jest na tym komputerze i nie działa, zostanie uruchomiony.
     pub fn from_env() -> Self {
-        Self::new(base_url(std::env::var("OLLAMA_HOST").ok().as_deref()))
+        let base = base_url(std::env::var("OLLAMA_HOST").ok().as_deref());
+        if !is_local(&base) {
+            return Self::new(base);
+        }
+        let default_address = base == base_url(None);
+        Self::with_starter(base, move || {
+            launcher(&install_folders(), default_address).ok_or(Error::NotInstalled)?.start()
+        })
     }
 
     pub fn new(base: String) -> Self {
+        Self::with_starter(base, || Err(Error::Offline))
+    }
+
+    pub fn with_starter(base: String, start: impl Fn() -> Result<()> + Send + Sync + 'static) -> Self {
+        // Serwer na tym komputerze przyjmuje połączenie od razu, a Windows na zamkniętym porcie
+        // ponawia próby przez 2 sekundy.
+        let patience = Duration::from_millis(if is_local(&base) { 700 } else { 5000 });
         let http = Client::builder()
             // Serwer jest lokalny; systemowe proxy tylko by przeszkadzało.
             .no_proxy()
-            .connect_timeout(Duration::from_secs(3))
+            .connect_timeout(patience)
             .build()
             .expect("klient HTTP bez TLS zawsze się buduje");
-        Self { http, base }
+        Self { http, base, start: Box::new(start) }
     }
 
     pub fn base(&self) -> &str {
@@ -114,10 +130,10 @@ impl Ollama {
     /// Zwraca wersję serwera. Gdy nie działa, uruchamia go i czeka, aż odpowie.
     pub async fn ensure_running(&self) -> Result<String> {
         match self.version().await {
-            Err(Error::Offline) if self.is_local() => {}
+            Err(Error::Offline) => {}
             result => return result,
         }
-        launcher(&install_folders(), self.base == base_url(None)).ok_or(Error::NotInstalled)?.start()?;
+        (self.start)()?;
         let deadline = Instant::now() + STARTUP_LIMIT;
         loop {
             sleep(Duration::from_millis(250)).await;
@@ -210,10 +226,6 @@ impl Ollama {
         format!("{}{path}", self.base)
     }
 
-    fn is_local(&self) -> bool {
-        ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().any(|prefix| self.base.starts_with(prefix))
-    }
-
     async fn send(&self, request: RequestBuilder) -> Result<Response> {
         let response = request.send().await?;
         let status = response.status();
@@ -247,6 +259,10 @@ fn chat_body(request: &ChatRequest) -> Value {
         body["think"] = think.into();
     }
     body
+}
+
+fn is_local(base: &str) -> bool {
+    ["http://127.0.0.1:", "http://localhost:", "http://[::1]:"].iter().any(|prefix| base.starts_with(prefix))
 }
 
 /// Adres serwera na podstawie `OLLAMA_HOST`, według tych samych zasad co w Ollamie.
@@ -424,6 +440,23 @@ pub mod testing {
         Server { base, request }
     }
 
+    /// Zwalnia wolny port, żeby pod tym adresem na razie nic nie działało.
+    pub fn free_address() -> String {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string()
+    }
+
+    /// Prosta Ollama pod podanym adresem: podaje wersję, a na każde inne zapytanie odsyła `reply`.
+    pub async fn serve_ollama(address: &str, reply: &'static [u8]) {
+        let listener = TcpListener::bind(address).await.unwrap();
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let version = read_request(&mut socket).await.line.contains("/api/version");
+            let body: &[u8] = if version { br#"{"version":"1.2.3"}"# } else { reply };
+            socket.write_all(b"HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n").await.unwrap();
+            socket.write_all(body).await.unwrap();
+        }
+    }
+
     async fn read_request(socket: &mut TcpStream) -> Request {
         let mut data = Vec::new();
         let head_end = loop {
@@ -452,7 +485,10 @@ pub mod testing {
 mod tests {
     use serde_json::json;
 
-    use super::testing::{Ending, serve};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::testing::{Ending, free_address, serve, serve_ollama};
     use super::*;
     use crate::db::Role;
 
@@ -563,6 +599,32 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         drop(listener);
         assert_eq!(Ollama::new(base).version().await, Err(Error::Offline));
+    }
+
+    #[tokio::test]
+    async fn niedzialajacy_serwer_zostaje_uruchomiony_jeden_raz() {
+        let address = free_address();
+        let base = format!("http://{address}");
+        let starts = Arc::new(AtomicUsize::new(0));
+        let (counter, runtime) = (Arc::clone(&starts), tokio::runtime::Handle::current());
+        let ollama = Ollama::with_starter(base, move || {
+            counter.fetch_add(1, Ordering::SeqCst);
+            let address = address.clone();
+            runtime.spawn(async move {
+                sleep(Duration::from_millis(400)).await; // serwer wstaje z opóźnieniem
+                serve_ollama(&address, b"").await;
+            });
+            Ok(())
+        });
+        assert_eq!(ollama.ensure_running().await.unwrap(), "1.2.3");
+        assert_eq!(ollama.ensure_running().await.unwrap(), "1.2.3");
+        assert_eq!(starts.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn powod_nieudanego_uruchomienia_dociera_do_uzytkownika() {
+        let ollama = Ollama::with_starter(format!("http://{}", free_address()), || Err(Error::NotInstalled));
+        assert_eq!(ollama.ensure_running().await, Err(Error::NotInstalled));
     }
 
     #[tokio::test]
