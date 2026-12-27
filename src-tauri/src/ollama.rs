@@ -18,6 +18,8 @@ use crate::db::{Stats, Turn};
 /// Tu trafiają warianty tworzone przez aplikację. Własna przestrzeń nazw sprawia,
 /// że nie da się ich pomylić z modelami użytkownika.
 const VARIANTS: &str = "wrapped-llama/";
+/// Najdłuższa nazwa modelu, jaką przyjmuje Ollama.
+const NAME_LIMIT: usize = 80;
 const STARTUP_LIMIT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,7 +294,11 @@ fn base_url(host: Option<&str>) -> String {
 }
 
 pub fn variant_name(model: &str, context: u32) -> String {
-    format!("{VARIANTS}{}:{}k", model.replace(['/', ':'], "-"), context / 1024)
+    let name = model.replace(['/', ':'], "-");
+    // W za długiej nazwie ważniejszy jest koniec, bo tam jest wersja i kwantyzacja.
+    let end = name.get(name.len().saturating_sub(NAME_LIMIT)..).unwrap_or(&name);
+    let end = end.trim_start_matches(|first: char| !first.is_ascii_alphanumeric());
+    format!("{VARIANTS}{end}:{}k", context / 1024)
 }
 
 /// Program, którym można uruchomić serwer, i jego argumenty.
@@ -369,13 +375,13 @@ fn decode_line(line: &[u8], events: &mut Vec<Event>) {
         error: Option<String>,
         message: Text,
         done: bool,
+        done_reason: Option<String>,
         prompt_eval_count: u32,
         eval_count: u32,
         eval_duration: u64,
     }
     #[derive(Default, Deserialize)]
     #[serde(default)]
-        done_reason: Option<String>,
     struct Text {
         content: String,
         thinking: String,
@@ -398,13 +404,13 @@ fn decode_line(line: &[u8], events: &mut Vec<Event>) {
             reply_tokens: line.eval_count,
             reply_ms: line.eval_duration / 1_000_000,
             context: 0,
+            cut: line.done_reason.as_deref() == Some("length"),
         }));
     }
 }
 
 #[cfg(test)]
 pub mod testing {
-            cut: line.done_reason.as_deref() == Some("length"),
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
@@ -681,12 +687,6 @@ mod tests {
         assert!(!models[1].vision && !models[1].thinking && !models[1].tools);
     }
 
-    #[tokio::test]
-    async fn wariant_powstaje_z_oryginalu_z_podanym_kontekstem() {
-        let server = serve("200 OK", vec![br#"{"status":"success"}"#.to_vec()], Ending::Close).await;
-        let name = Ollama::new(server.base).ensure_variant("qwen3.5:9b-q4_K_M", 32768).await.unwrap();
-        assert_eq!(name, "wrapped-llama/qwen3.5-9b-q4_K_M:32k");
-        let sent = server.request.await.unwrap();
     #[test]
     fn odpowiedz_ucieta_na_limicie_jest_tak_oznaczona() {
         for (reason, cut) in [("length", true), ("stop", false)] {
@@ -695,6 +695,12 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn wariant_powstaje_z_oryginalu_z_podanym_kontekstem() {
+        let server = serve("200 OK", vec![br#"{"status":"success"}"#.to_vec()], Ending::Close).await;
+        let name = Ollama::new(server.base).ensure_variant("qwen3.5:9b-q4_K_M", 32768).await.unwrap();
+        assert_eq!(name, "wrapped-llama/qwen3.5-9b-q4_K_M:32k");
+        let sent = server.request.await.unwrap();
         assert_eq!(sent.line, "POST /api/create HTTP/1.1");
         assert_eq!(
             sent.body,
@@ -711,6 +717,12 @@ mod tests {
     fn nazwa_wariantu_nie_miesza_przestrzeni_nazw() {
         assert_eq!(variant_name("huihui_ai/x:latest", 32768), "wrapped-llama/huihui_ai-x-latest:32k");
         assert_eq!(variant_name("hf.co/ktos/Model-GGUF:Q4", 65536), "wrapped-llama/hf.co-ktos-Model-GGUF-Q4:64k");
+        // Ollama odrzuca dłuższe nazwy. Zostaje koniec, bo tam jest wersja i kwantyzacja.
+        let long = |end: &str| variant_name(&format!("hf.co/ktos/{}-{end}", "Bardzo-".repeat(12)), 32768);
+        let name = long("GGUF:Q4_K_M").replace("wrapped-llama/", "").replace(":32k", "");
+        assert!(name.len() <= 80 && name.ends_with("GGUF-Q4_K_M"), "{name}");
+        assert!(name.starts_with(|first: char| first.is_ascii_alphanumeric()), "{name}");
+        assert_ne!(long("GGUF:Q4_K_M"), long("GGUF:Q8_0"));
     }
 
     #[test]

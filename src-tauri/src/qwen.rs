@@ -92,8 +92,15 @@ pub fn overlay(variants: &[Variant], selected: &str, ollama: &str) -> Value {
         "modelProviders": { "openai": models },
         "model": { "name": selected },
         "security": { "auth": { "selectedType": "openai", "baseUrl": base } },
-        // Pusty znaczy „ten sam co główny”. Model z ustawień użytkownika mógłby być w chmurze.
+        // Pusty znaczy „ten sam co główny” albo „wyłączony”. Modele z ustawień użytkownika mogłyby być
+        // w chmurze, a Ollama może ich nie mieć.
         "fastModel": "",
+        "compactionModel": "",
+        "visionModel": "",
+        "advisorModel": "",
+        "imageModel": "",
+        "modelFallbacks": "",
+        "agents": { "builtin": { "exploreModel": "inherit" } },
         // Karta liczy jedno zapytanie naraz, więc praca w tle spowalniałaby właściwą rozmowę.
         "memory": { "enableManagedAutoMemory": false, "enableManagedAutoDream": false },
         "ui": { "enableFollowupSuggestions": false },
@@ -443,7 +450,11 @@ mod tests {
             "nieznany limit nie blokuje modelu"
         );
         assert_eq!(settings["security"]["auth"], json!({ "selectedType": "openai", "baseUrl": "http://x:1/v1" }));
-        assert_eq!(settings["fastModel"], "", "model użytkownika do pobocznych zadań mógłby być w chmurze");
+        // Modele użytkownika do pobocznych zadań mogłyby być w chmurze.
+        for model in ["fastModel", "compactionModel", "visionModel", "advisorModel", "imageModel", "modelFallbacks"] {
+            assert_eq!(settings[model], "", "{model}");
+        }
+        assert_eq!(settings["agents"]["builtin"]["exploreModel"], "inherit");
         assert_eq!(settings["privacy"]["usageStatisticsEnabled"], false);
         assert_eq!(settings["memory"], json!({ "enableManagedAutoMemory": false, "enableManagedAutoDream": false }));
         assert_eq!(settings["ui"]["enableFollowupSuggestions"], false);
