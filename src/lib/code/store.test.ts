@@ -143,7 +143,7 @@ test('otwarcie folderu uruchamia Qwen Code z modelem, który ma narzędzia i do�
   expect(store.phase).toBe('starting');
   await until(() => expect(store.active?.mode).toBe('auto'));
   expect(store.phase).toBe('ready');
-  expect(api.qwenStart.mock.calls[0]!.slice(0, 3)).toEqual(['qwen', 32768, [24576, 32768, 65536]]);
+  expect(api.qwenStart.mock.calls[0]!.slice(0, 3)).toEqual(['qwen', 32768, [24576, 32768, 65536, 131072, 262144]]);
   expect(agent.calls('session/new')).toEqual([{ cwd: 'C:\\A', mcpServers: [] }]);
   expect([store.folders, prefs.folder]).toEqual([['C:\\A'], 'C:\\A']);
 });

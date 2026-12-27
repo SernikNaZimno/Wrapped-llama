@@ -62,6 +62,10 @@ w menu Start.
   `wrapped-llama/qwen3.5-9b:32k`. Korzysta on z tych samych plików, więc prawie nie zajmuje
   miejsca, a oryginał się nie zmienia. Usuwa go `ollama rm`. Gdy usuwasz oryginał, usuń też
   jego wariant, bo dopiero wtedy zwolni się miejsce na dysku.
+- **Zmiana kontekstu.** Kliknij nazwę modelu pod polem tekstu i wybierz rozmiar w wierszu
+  „Kontekst”: w czacie od 8k do 256k, w Code od 24k do 256k, o ile model tyle obsługuje.
+  Większy zajmuje więcej pamięci i spowalnia odpowiedzi, a gdy nie mieści się na karcie,
+  część pracy przejmuje procesor.
 - **Ustawienia Qwen Code** zostają bez zmian. Aplikacja podaje swoje tylko procesowi, który
   sama uruchamia: adres Ollamy, listę modeli i wyłączone statystyki użycia. Nowe sesje
   zaczynają od modelu z tych ustawień, jeśli jest w Ollamie.

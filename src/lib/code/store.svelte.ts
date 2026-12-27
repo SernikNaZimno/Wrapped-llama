@@ -9,7 +9,7 @@ import { Peer } from './peer';
 import { applyUpdate, endTurn, type Item, type ToolItem, type Update } from './transcript';
 
 /** Same instrukcje Qwen Code to ok. 11 tys. tokenów, więc mniejszy kontekst nie ma sensu. */
-const CONTEXTS = [24576, 32768, 65536];
+const CONTEXTS = [24576, 32768, 65536, 131072, 262144];
 /** Ograniczenia Qwen Code: obrazy w jednym poleceniu i sesje na jednej stronie listy. */
 const MAX_IMAGES = 4;
 const MAX_LISTED = 100;
