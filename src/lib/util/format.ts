@@ -19,6 +19,12 @@ export const formatCount = (count: number) => whole.format(count);
 export const speed = ({ replyTokens, replyMs }: Stats) =>
   replyTokens > 0 && replyMs > 0 ? `${decimal.format((replyTokens * 1000) / replyMs)} tok/s` : null;
 
+/** Ollama mówi o braku pamięci po angielsku i na kilka sposobów, więc pod spodem jest rada po polsku. */
+export const withAdvice = (error: string) =>
+  /(system|out of|enough|insufficient) memory|resource limitations|(failed|unable) to allocate/i.test(error)
+    ? `${error}\nGdy brakuje pamięci, pomaga mniejszy kontekst albo mniejszy model.`
+    : error;
+
 export function formatDuration(ms: number) {
   const seconds = ms / 1000;
   if (seconds < 9.95) return `${decimal.format(Math.max(0.1, seconds))} s`;

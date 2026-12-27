@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clip, formatDuration, formatSize, formatTokens, shortModel, speed } from './format';
+import { clip, formatDuration, formatSize, formatTokens, shortModel, speed, withAdvice } from './format';
 
 test('nazwa modelu bez przestrzeni nazw i bez „latest”', () => {
   expect(shortModel('huihui_ai/qwen3.5-abliterated:latest')).toBe('qwen3.5-abliterated');
@@ -30,4 +30,14 @@ test('początek długiego tekstu', () => {
   expect(clip('a\nb', 2)).toBe('a\nb');
   expect(clip('a\nb\n', 2)).toBe('a\nb');
   expect(clip('x'.repeat(5000), 2)).toHaveLength(500);
+});
+
+test('przy braku pamięci błąd mówi, co pomoże', () => {
+  for (const error of [
+    'Ollama zgłosiła błąd: model is too large for system memory',
+    'Ollama zgłosiła błąd: model runner has unexpectedly stopped, this may be due to resource limitations or an internal error',
+    'Qwen Code zgłosiło błąd: 500 CUDA out of memory',
+  ]) expect(withAdvice(error)).toBe(`${error}\nGdy brakuje pamięci, pomaga mniejszy kontekst albo mniejszy model.`);
+  const other = 'Ollama zgłosiła błąd: model "lama" not found';
+  expect(withAdvice(other)).toBe(other);
 });

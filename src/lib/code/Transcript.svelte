@@ -4,6 +4,7 @@
   import Icon from '../ui/Icon.svelte';
   import Problem from '../ui/Problem.svelte';
   import Thinking from '../ui/Thinking.svelte';
+  import { withAdvice } from '../util/format';
   import { pictureUrl } from '../util/images';
   import ToolCall from './ToolCall.svelte';
   import type { Item } from './transcript';
@@ -37,7 +38,7 @@
       {/each}
     </ul>
   {:else if item.type === 'notice' && item.kind === 'error'}
-    <div class="problem"><Problem action="Ponów" onaction={last ? onretry : undefined}>{item.text}</Problem></div>
+    <div class="problem"><Problem action="Ponów" onaction={last ? onretry : undefined}>{withAdvice(item.text)}</Problem></div>
   {:else if item.type === 'notice'}
     <p>{item.text}</p>
   {/if}

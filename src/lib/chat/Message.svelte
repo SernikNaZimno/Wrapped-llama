@@ -7,7 +7,7 @@
   import Problem from '../ui/Problem.svelte';
   import Thinking from '../ui/Thinking.svelte';
   import Waiting from '../ui/Waiting.svelte';
-  import { formatCount, speed } from '../util/format';
+  import { formatCount, speed, withAdvice } from '../util/format';
 
   /** `onretry` jest tylko przy ostatniej odpowiedzi, bo tylko ją można napisać od nowa. */
   let { message, onretry }: { message: Message; onretry?: () => void } = $props();
@@ -40,7 +40,7 @@
     {/if}
 
     {#if message.status === 'error'}
-      <Problem action="Ponów" onaction={onretry}>{message.error}</Problem>
+      <Problem action="Ponów" onaction={onretry}>{withAdvice(message.error ?? '')}</Problem>
     {/if}
 
     {#if !writing}
