@@ -129,7 +129,7 @@ impl Chats {
         self.reply(ticket, &model, options, vec![user], emit)
     }
 
-    /// Generuje ostatnią odpowiedź od nowa. Gotowa zostaje w bazie, dopóki nie powstanie następna.
+    /// Generuje ostatnią odpowiedź od nowa. Poprzednia zostaje w bazie, dopóki nie ma czym jej zastąpić.
     pub fn retry(
         &self,
         chat_id: i64,
@@ -139,7 +139,7 @@ impl Chats {
     ) -> Result<Started, String> {
         let chat = self.existing_chat(chat_id)?;
         let ticket = self.running.begin(chat.id)?;
-        self.db.drop_unfinished_replies(chat.id).map_err(db_error)?;
+        self.db.drop_empty_replies(chat.id).map_err(db_error)?;
         self.reply(ticket, model, options, Vec::new(), emit)
     }
 

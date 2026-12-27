@@ -7,7 +7,8 @@ pomyłka. Na końcu są drobne rzeczy, które zostały do zrobienia.
 
 - **Pisanie od nowa nie kasuje gotowej odpowiedzi.** Zastępuje ją dopiero następna gotowa.
   Po nieudanej próbie widać obie i obie dostaje model z następnym pytaniem. Koszt: urwany
-  fragment zajmuje trochę kontekstu.
+  fragment zajmuje trochę kontekstu. Urwaną odpowiedź zastępuje każda próba, w której jest
+  jakiś tekst.
 - **Próba zatrzymana przed pierwszym słowem znika**, a poprzednia odpowiedź wraca.
 - **Pytanie zadane po zamknięciu Ollamy uruchamia ją ponownie.** Tak samo działa Code.
   Koszt: Ollama wraca, choć ktoś ją zamknął.

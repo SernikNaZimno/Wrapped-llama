@@ -251,19 +251,22 @@ impl Db {
     }
 
     /// Zapisuje zakończoną odpowiedź i zwraca wszystkie, jakie są teraz po ostatnim pytaniu.
-    /// Gotowa zastępuje poprzednie. Nieudana staje obok nich, żeby nic nie przepadło.
+    /// Gotową zastępuje dopiero następna gotowa, a urwaną każda, w której jest jakiś tekst.
     pub fn finish_reply(&self, reply: &Message) -> Result<Vec<Message>> {
         let mut connection = self.connection();
         let transaction = connection.transaction()?;
         write_reply(&transaction, reply)?;
         let replies = messages_after(&transaction, reply.chat_id, last_question(&transaction, reply.chat_id)?)?;
         let alone = replies.len() == 1;
-        let (kept, dropped): (Vec<_>, Vec<_>) =
-            replies.into_iter().partition(|message| match (reply.status, reply.content.is_empty()) {
-                (Status::Done, false) => message.id == reply.id,
-                (Status::Stopped, true) => alone || message.id != reply.id,
-                _ => true,
-            });
+        let empty = reply.content.is_empty();
+        let (kept, dropped): (Vec<_>, Vec<_>) = replies.into_iter().partition(|message| {
+            if message.id == reply.id {
+                // Zatrzymana przed pierwszym słowem niczego nie wnosi.
+                alone || !empty || reply.status != Status::Stopped
+            } else {
+                empty || (message.status == Status::Done && reply.status != Status::Done)
+            }
+        });
         for message in dropped {
             transaction.execute("DELETE FROM messages WHERE id = ?1", [message.id])?;
         }
@@ -271,12 +274,12 @@ impl Db {
         Ok(kept)
     }
 
-    /// Usuwa nieudane próby odpowiedzi na ostatnie pytanie, zanim zacznie się następna.
-    pub fn drop_unfinished_replies(&self, chat_id: i64) -> Result<()> {
+    /// Usuwa puste próby odpowiedzi na ostatnie pytanie, zanim zacznie się następna.
+    pub fn drop_empty_replies(&self, chat_id: i64) -> Result<()> {
         let connection = self.connection();
         connection.execute(
-            "DELETE FROM messages WHERE chat_id = ?1 AND id > ?2 AND (status <> ?3 OR content = '')",
-            params![chat_id, last_question(&connection, chat_id)?, Status::Done],
+            "DELETE FROM messages WHERE chat_id = ?1 AND id > ?2 AND content = ''",
+            params![chat_id, last_question(&connection, chat_id)?],
         )?;
         Ok(())
     }
@@ -596,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn gotowa_odpowiedz_ustepuje_dopiero_nowej_gotowej() {
+    fn przy_pisaniu_od_nowa_nie_ginie_zaden_tekst_dopoki_nie_ma_nowego() {
         let (_dir, db) = db();
         let chat = db.create_chat("t", "m", 1).unwrap();
         db.add_user_message(chat.id, "jeden", &[], 2).unwrap();
@@ -606,7 +609,7 @@ mod tests {
         let contents = |messages: Vec<Message>| messages.into_iter().map(|message| message.content).collect::<Vec<_>>();
         let all = || contents(db.messages(chat.id).unwrap());
         let attempt = |content: &str, status| {
-            db.drop_unfinished_replies(chat.id).unwrap();
+            db.drop_empty_replies(chat.id).unwrap();
             let started = db.start_reply(chat.id, "m", 6).unwrap();
             assert_eq!(db.history(chat.id).unwrap().last().unwrap().content, "dwa", "model pisze od nowa");
             contents(db.finish_reply(&Message { content: content.into(), status, ..started }).unwrap())
@@ -614,9 +617,10 @@ mod tests {
 
         assert_eq!(attempt("", Status::Stopped), ["odp. 2"], "zatrzymana przed pierwszym słowem znika");
         assert_eq!(attempt("urwana", Status::Error), ["odp. 2", "urwana"]);
-        assert_eq!(attempt("połowa", Status::Stopped), ["odp. 2", "połowa"], "poprzednia nieudana próba znika");
-        assert_eq!(attempt("", Status::Done), ["odp. 2", ""], "pusta niczego nie zastępuje");
-        assert_eq!(all(), ["jeden", "odp. 1", "dwa", "odp. 2", ""]);
+        assert_eq!(attempt("", Status::Error), ["odp. 2", "urwana", ""], "nieudana od razu niczego nie zastępuje");
+        assert_eq!(attempt("", Status::Done), ["odp. 2", "urwana", ""], "pusta też nie, ale poprzednia pusta znika");
+        assert_eq!(attempt("połowa", Status::Stopped), ["odp. 2", "połowa"], "nowy tekst zastępuje tylko urwany");
+        assert_eq!(all(), ["jeden", "odp. 1", "dwa", "odp. 2", "połowa"]);
         assert_eq!(attempt("nowa", Status::Done), ["nowa"]);
         assert_eq!(all(), ["jeden", "odp. 1", "dwa", "nowa"]);
     }
