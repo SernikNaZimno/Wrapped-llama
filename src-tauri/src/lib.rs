@@ -9,7 +9,7 @@ mod window;
 
 use std::sync::Arc;
 
-use tauri::{Manager, RunEvent};
+use tauri::{App, Manager, RunEvent};
 
 use chat::Chats;
 use db::Db;
@@ -32,12 +32,11 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(commands::image_response(&db, &path)));
         })
         .setup(|app| {
-            let file = paths::data_dir(app.handle())?.join("chats.db");
-            let db = Db::open(&file)
-                .map_err(|error| format!("Nie udało się otworzyć bazy czatów {}: {error}", file.display()))?;
-            app.manage(Chats::new(db, Ollama::from_env()));
-            app.manage(Qwen::default());
-            window::create(app)?;
+            // Błąd zwrócony stąd Tauri zamienia w panikę, której nikt by nie zobaczył.
+            if let Err(error) = start(app) {
+                window::fatal(&error.to_string());
+                std::process::exit(1);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -70,4 +69,14 @@ pub fn run() {
         }),
         Err(error) => window::fatal(&error.to_string()),
     }
+}
+
+fn start(app: &App) -> Result<(), Box<dyn std::error::Error>> {
+    let file = paths::data_dir(app.handle())?.join("chats.db");
+    let db =
+        Db::open(&file).map_err(|error| format!("Nie udało się otworzyć bazy czatów {}: {error}", file.display()))?;
+    app.manage(Chats::new(db, Ollama::from_env()));
+    app.manage(Qwen::default());
+    window::create(app).map_err(|error| format!("Nie udało się otworzyć okna: {error}"))?;
+    Ok(())
 }
