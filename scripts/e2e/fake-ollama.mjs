@@ -38,14 +38,19 @@ fn main() {
 > Więcej w [dokumentacji](https://doc.rust-lang.org).
 `;
 
-/** Co odpowiada model, zależnie od treści ostatniej wiadomości: [opóźnienie w ms, porcja]. */
-function* script(text) {
+/** Co odpowiada model, zależnie od treści pytania i od tego, który raz je dostaje: [opóźnienie w ms, porcja]. */
+function* script(text, attempt) {
   const words = (value, delay) => value.split(/(?<= )/).map((content) => [delay, { content }]);
   if (text.includes('powoli')) {
     for (let i = 1; i <= 2000; i++) yield [40, { content: `słowo${i} ` }];
   } else if (text.includes('awaria')) {
     yield* words('To się zaraz urwie', 10);
     yield [10, { error: 'model runner has unexpectedly stopped' }];
+  } else if (text.includes('bajka') && attempt === 1) {
+    yield* words('Dawno, dawno temu', 10);
+    yield [10, { done_reason: 'length' }];
+  } else if (text.includes('bajka')) {
+    yield [10, { error: 'model requires more system memory' }];
   } else if (text.includes('20 tysięcy')) {
     const long = MARKDOWN.repeat(Math.ceil(20_000 / MARKDOWN.length));
     for (let i = 0; i < long.length; i += 16) yield [5, { content: long.slice(i, i + 16) }];
@@ -82,6 +87,13 @@ const agentScripts = (folder) => {
         { command: 'node -e "for (let i = 1; i <= 1000; i++) console.log(\'wiersz \' + i)"', description: 'Wypisz 1000 wierszy', is_background: false },
       ],
       'To był długi wynik.',
+    ],
+    'komendę obok': [
+      [
+        'run_shell_command',
+        { command: 'mkdir obok', description: 'Utwórz folder', is_background: true, directory: path.dirname(folder) },
+      ],
+      'Folderu nie ma.',
     ],
     'wolna komenda': [
       [
@@ -183,18 +195,25 @@ export async function fakeOllama({ models = MODELS, folder = '' } = {}) {
     response.setHeader('content-type', 'application/x-ndjson');
     writing++;
     let tokens = 0;
-    for (const [delay, { error, ...message }] of script(body.messages.at(-1).content)) {
+    let done_reason = 'stop';
+    const question = body.messages.at(-1).content;
+    const attempt = requests.filter(({ path, body }) => path === '/api/chat' && body.messages.at(-1).content === question).length;
+    for (const [delay, { error, done_reason: reason, ...message }] of script(question, attempt)) {
       await sleep(delay);
       if (!open || error) {
         writing--;
         return error ? response.end(`${JSON.stringify({ error })}\n`) : undefined;
+      }
+      if (reason) {
+        done_reason = reason;
+        continue;
       }
       tokens++;
       response.write(`${JSON.stringify({ message: { role: 'assistant', content: '', ...message }, done: false })}\n`);
     }
     writing--;
     response.end(
-      `${JSON.stringify({ message: { content: '' }, done: true, prompt_eval_count: 120, eval_count: tokens, eval_duration: tokens * 25e6 })}\n`,
+      `${JSON.stringify({ message: { content: '' }, done: true, done_reason, prompt_eval_count: 120, eval_count: tokens, eval_duration: tokens * 25e6 })}\n`,
     );
   });
 

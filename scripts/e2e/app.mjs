@@ -48,8 +48,15 @@ export async function launch({ dataDir, env = {}, exe = EXE }) {
     env: {
       ...process.env,
       WRAPPED_LLAMA_DATA_DIR: dataDir,
-      // Zasłonięte okno testowe ma rysować tak samo jak widoczne.
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
+        `--remote-debugging-port=${port}`,
+        // Zasłonięte okno testowe ma rysować tak samo jak widoczne.
+        '--disable-features=CalculateNativeWinOcclusion',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+        // Inaczej przepadają klawisze i kliknięcia sprzed pierwszej klatki, a test bywa szybszy niż ona.
+        '--allow-pre-commit-input',
+      ].join(' '),
       ...env,
     },
   });
@@ -84,14 +91,14 @@ export async function launch({ dataDir, env = {}, exe = EXE }) {
         execFileSync('taskkill', ['/PID', String(child.pid)], { stdio: 'ignore' });
       } catch {}
       const done = await Promise.race([exited.then(() => true), sleep(5000)]);
-      if (!done) this.kill();
-      await exited;
+      if (!done) await this.kill();
     },
-    /** Nagłe zakończenie, jak po awarii. */
+    /** Nagłe zakończenie, jak po awarii. Dopóki stary proces żyje, następny nie otworzy okna. */
     kill() {
       try {
         execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
       } catch {}
+      return exited;
     },
   };
 }

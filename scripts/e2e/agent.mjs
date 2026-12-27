@@ -57,6 +57,17 @@ await step('komenda, która niczego nie zmienia, nie wymaga zgody', async () => 
   await idle();
 });
 
+await step('o komendzie poza folderem karta mówi, gdzie i jak zadziała', async () => {
+  await ask('Wykonaj komendę obok');
+  await card().getByText('mkdir obok').waitFor({ timeout: 15_000 });
+  await card().getByText(`W folderze ${path.dirname(folder)}, w tle`).waitFor();
+  await card().getByText('Ta komenda działa poza folderem sesji.').waitFor();
+  await shot('komenda-obok');
+  await card().getByRole('button', { name: 'Odrzuć' }).click();
+  await idle();
+  assert.equal(existsSync(path.join(path.dirname(folder), 'obok')), false);
+});
+
 await step('o inną agent pyta, a jej długi wynik jest skrócony', async () => {
   await ask('Pokaż długi wynik');
   await card().getByText('Uruchomić komendę?').waitFor({ timeout: 15_000 });

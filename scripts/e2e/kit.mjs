@@ -26,7 +26,7 @@ export function scenario(name, cleanup) {
     },
     /** Uruchamia aplikację, a gdy już działa, najpierw ją zamyka. */
     async start(options, { kill = false } = {}) {
-      if (kill) app.kill();
+      if (kill) await app.kill();
       else await app?.close();
       app = await launch(options);
       app.page.setDefaultTimeout(6000);

@@ -118,6 +118,21 @@ await step('błąd w połowie: tekst zostaje, można ponowić', async () => {
   assert.equal(await replies().count(), 1);
 });
 
+await step('odpowiedź ucięta na limicie mówi, co pomoże', async () => {
+  await test.page.keyboard.press('Control+n');
+  await ask('bajka');
+  await replies().getByText('Odpowiedź urwała się na limicie długości.').waitFor();
+  await shot('ucieta');
+});
+
+await step('nieudane pisanie od nowa zostawia gotową odpowiedź', async () => {
+  await button('Ponów').click();
+  await replies().getByText('model requires more system memory').waitFor();
+  await replies().getByText('Dawno, dawno temu').waitFor();
+  assert.equal(await replies().count(), 2);
+  await shot('nieudane-ponowienie');
+});
+
 await step('zmiana modelu dotyczy tylko tego czatu', async () => {
   await test.page.getByRole('button', { name: /^Model:/ }).click();
   await shot('modele');
