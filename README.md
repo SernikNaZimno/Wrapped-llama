@@ -33,7 +33,8 @@ komputera, chyba że Ollama używa modelu w chmurze albo agent sam sięgnie do i
 ## Czego potrzebuje
 
 - Windows 10 lub 11 (64-bitowy),
-- [Ollama](https://ollama.com/download) z co najmniej jednym modelem, np. `ollama pull qwen3.5:9b`,
+- [Ollama](https://ollama.com/download) 0.30 lub nowsza z co najmniej jednym modelem,
+  np. `ollama pull qwen3.5:9b`,
 - do zakładki Code także [Node.js](https://nodejs.org) i Qwen Code: `npm install -g @qwen-code/qwen-code`.
   Model musi obsługiwać narzędzia.
 
@@ -59,9 +60,11 @@ w menu Start.
   4096 tokenów, a samo pierwsze zapytanie Qwen Code ma ich około 11 tysięcy. Dlatego
   aplikacja tworzy w Ollamie wariant modelu z większym kontekstem, np.
   `wrapped-llama/qwen3.5-9b:32k`. Korzysta on z tych samych plików, więc prawie nie zajmuje
-  miejsca, a oryginał się nie zmienia. Usuwa go `ollama rm`.
+  miejsca, a oryginał się nie zmienia. Usuwa go `ollama rm`. Gdy usuwasz oryginał, usuń też
+  jego wariant, bo dopiero wtedy zwolni się miejsce na dysku.
 - **Ustawienia Qwen Code** zostają bez zmian. Aplikacja podaje swoje tylko procesowi, który
-  sama uruchamia: adres Ollamy, listę modeli i wyłączone statystyki użycia.
+  sama uruchamia: adres Ollamy, listę modeli i wyłączone statystyki użycia. Nowe sesje
+  zaczynają od modelu z tych ustawień, jeśli jest w Ollamie.
 - **Dane.** Czaty są w `%APPDATA%\pl.wrappedllama.app\chats.db`. Sesje Code przechowuje samo
   Qwen Code, więc widać je też w terminalu.
 
