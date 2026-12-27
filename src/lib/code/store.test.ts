@@ -8,7 +8,7 @@ import { CodeStore } from './store.svelte';
 import type { Item, Update } from './transcript';
 
 vi.mock('../ipc', () => ({
-  ipc: Object.fromEntries(['isFolder', 'qwenModel', 'qwenStart', 'qwenSend', 'variant'].map((name) => [name, vi.fn()])),
+  ipc: Object.fromEntries(['connect', 'models', 'isFolder', 'qwenModel', 'qwenStart', 'qwenSend', 'variant'].map((name) => [name, vi.fn()])),
 }));
 const api = vi.mocked(ipc);
 
@@ -97,6 +97,9 @@ beforeEach(() => {
   localStorage.clear();
   Object.assign(prefs, { folder: '', codeModel: '', codeContext: 32768 });
   ollama.models = [model('gemma', { tools: false }), model('qwen'), model('mala', { contextLength: 8192 }), model('duza')];
+  ollama.state = 'ready';
+  api.connect.mockResolvedValue('1.0');
+  api.models.mockImplementation(async () => ollama.models);
   agents = [];
   agent = new Agent();
   let next: Agent | null = agent;
@@ -229,6 +232,55 @@ test('zatrzymanie przed startem niczego nie wysyła', async () => {
   await until(() => expect(store.active!.mode).toBe('auto'));
   await settled();
   expect(agent.calls('session/prompt')).toEqual([]);
+});
+
+test('polecenie uruchamia Ollamę zamkniętą w międzyczasie', async () => {
+  const session = await opened();
+  store.send('Pierwsze', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  agent.finish();
+  await until(() => expect(session.busy).toBe(false));
+
+  let wake!: (version: string) => void;
+  api.connect.mockReturnValue(new Promise((resolve) => (wake = resolve)));
+  store.send('Drugie', []);
+  await settled();
+  expect(agent.calls('session/prompt')).toHaveLength(1); // najpierw Ollama
+  expect(ollama.state).toBe('ready'); // sprawdzanie działającej niczym nie miga
+  wake('1.0');
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(2));
+});
+
+test('gdy Ollama nie wraca, rozmowa i pasek mówią o tym, a ponowienie próbuje jeszcze raz', async () => {
+  const session = await opened();
+  api.connect.mockRejectedValue('Ollama nie odpowiada.');
+  store.send('Zrób to', []);
+  await until(() => expect(session.busy).toBe(false));
+  expect(texts(session.items)).toEqual(['Zrób to', 'Ollama nie odpowiada.']);
+  expect([ollama.state, ollama.error]).toEqual(['failed', 'Ollama nie odpowiada.']);
+  expect(agent.calls('session/prompt')).toEqual([]);
+
+  api.connect.mockResolvedValue('1.0');
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(ollama.state).toBe('ready');
+});
+
+test('sesja otwarta w trakcie uruchamiania Ollamy czeka na modele', async () => {
+  const { models } = ollama;
+  localStorage.setItem('sesje', JSON.stringify([{ id: 'stara', folder: 'C:\\A', title: 'x', updatedAt: 1 }]));
+  store = new CodeStore();
+  ollama.models = [];
+  api.models.mockResolvedValue(models);
+  let wake!: (version: string) => void;
+  api.connect.mockReturnValueOnce(new Promise((resolve) => (wake = resolve)));
+  void ollama.connect();
+  const opening = store.open('stara');
+  await settled();
+  expect(store.phase).not.toBe('failed');
+  wake('1.0');
+  await opening;
+  expect([store.phase, store.active?.loaded]).toEqual(['ready', true]);
 });
 
 test('śmierć procesu kończy turę, a następne polecenie wznawia sesję bez powtórzeń', async () => {

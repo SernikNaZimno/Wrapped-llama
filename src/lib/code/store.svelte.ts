@@ -309,6 +309,7 @@ export class CodeStore {
     const turn: Turn = { startedAt: Date.now(), sent: false, stopped: false };
     session.turn = turn;
     try {
+      await ollama.wake();
       const peer = await this.#attach(session);
       // Dopiero teraz, bo każda taka zmiana zapisuje sesję na dysku, nawet jeszcze pustą.
       await this.#applyModel(peer, session);
@@ -417,6 +418,7 @@ export class CodeStore {
     });
     this.#peer = peer;
     try {
+      await ollama.wake();
       if (!this.model) throw new Error('W Ollamie nie ma modelu, który obsługuje narzędzia.');
       const { name } = this.model;
       const { context } = this;
