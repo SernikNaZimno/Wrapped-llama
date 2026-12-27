@@ -375,6 +375,7 @@ fn decode_line(line: &[u8], events: &mut Vec<Event>) {
     }
     #[derive(Default, Deserialize)]
     #[serde(default)]
+        done_reason: Option<String>,
     struct Text {
         content: String,
         thinking: String,
@@ -403,6 +404,7 @@ fn decode_line(line: &[u8], events: &mut Vec<Event>) {
 
 #[cfg(test)]
 pub mod testing {
+            cut: line.done_reason.as_deref() == Some("length"),
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::time::Duration;
 
@@ -544,7 +546,7 @@ mod tests {
                 [
                     Event::Delta(Delta { thinking: "Myślę…".into(), ..Delta::default() }),
                     text("Zażółć 🦙"),
-                    Event::Done(Stats { prompt_tokens: 11, reply_tokens: 4, reply_ms: 250, context: 0 }),
+                    Event::Done(Stats { prompt_tokens: 11, reply_tokens: 4, reply_ms: 250, ..Stats::default() }),
                 ],
                 "cięcie w bajcie {cut}"
             );
@@ -565,7 +567,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(deltas.iter().map(|delta| delta.content.as_str()).collect::<String>(), "Zażółć 🦙");
-        assert_eq!(stats, Stats { prompt_tokens: 11, reply_tokens: 4, reply_ms: 250, context: 16384 });
+        assert_eq!(stats, Stats { prompt_tokens: 11, reply_tokens: 4, reply_ms: 250, context: 16384, cut: false });
         let sent = server.request.await.unwrap();
         assert_eq!(sent.line, "POST /api/chat HTTP/1.1");
         assert_eq!(
@@ -685,6 +687,14 @@ mod tests {
         let name = Ollama::new(server.base).ensure_variant("qwen3.5:9b-q4_K_M", 32768).await.unwrap();
         assert_eq!(name, "wrapped-llama/qwen3.5-9b-q4_K_M:32k");
         let sent = server.request.await.unwrap();
+    #[test]
+    fn odpowiedz_ucieta_na_limicie_jest_tak_oznaczona() {
+        for (reason, cut) in [("length", true), ("stop", false)] {
+            let line = format!("{{\"message\":{{\"content\":\"\"}},\"done\":true,\"done_reason\":\"{reason}\"}}\n");
+            assert_eq!(Decoder::default().push(line.as_bytes()), [Event::Done(Stats { cut, ..Stats::default() })]);
+        }
+    }
+
         assert_eq!(sent.line, "POST /api/create HTTP/1.1");
         assert_eq!(
             sent.body,

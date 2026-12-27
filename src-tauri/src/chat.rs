@@ -20,8 +20,9 @@ const SHUTDOWN_LIMIT: Duration = Duration::from_secs(1);
 pub enum ChatEvent {
     /// Kolejna porcja tekstu.
     Delta { content: String, thinking: String },
-    /// Odpowiedź zakończona, zatrzymana albo przerwana błędem. Zawiera całą treść.
-    End { message: Message },
+    /// Odpowiedź zakończona, zatrzymana albo przerwana błędem. Zawiera wszystkie odpowiedzi, jakie są
+    /// teraz po ostatnim pytaniu; po nieudanej próbie jest wśród nich także poprzednia.
+    End { replies: Vec<Message> },
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -128,7 +129,7 @@ impl Chats {
         self.reply(ticket, &model, options, vec![user], emit)
     }
 
-    /// Generuje ostatnią odpowiedź od nowa.
+    /// Generuje ostatnią odpowiedź od nowa. Gotowa zostaje w bazie, dopóki nie powstanie następna.
     pub fn retry(
         &self,
         chat_id: i64,
@@ -138,7 +139,7 @@ impl Chats {
     ) -> Result<Started, String> {
         let chat = self.existing_chat(chat_id)?;
         let ticket = self.running.begin(chat.id)?;
-        self.db.drop_last_reply(chat.id).map_err(db_error)?;
+        self.db.drop_unfinished_replies(chat.id).map_err(db_error)?;
         self.reply(ticket, model, options, Vec::new(), emit)
     }
 
@@ -184,10 +185,10 @@ impl Chats {
 
         let (db, ollama, pace) = (Arc::clone(&self.db), Arc::clone(&self.ollama), self.pace);
         tauri::async_runtime::spawn(async move {
-            let message = generate(&db, &ollama, reply, options, pace, &ticket.stop, &emit).await;
+            let replies = generate(&db, &ollama, reply, options, pace, &ticket.stop, &emit).await;
             // Najpierw zwolnienie czatu, bo okno od razu może zadać kolejne pytanie.
             drop(ticket);
-            emit(ChatEvent::End { message });
+            emit(ChatEvent::End { replies });
         });
         Ok(Started { chat, messages })
     }
@@ -209,10 +210,11 @@ async fn generate(
     pace: Pace,
     stop: &CancellationToken,
     emit: impl Fn(ChatEvent),
-) -> Message {
+) -> Vec<Message> {
+    let failed = |reply: Message, error| vec![Message { status: Status::Error, error: Some(db_error(error)), ..reply }];
     let turns = match db.history(reply.chat_id) {
         Ok(turns) => turns,
-        Err(error) => return Message { status: Status::Error, error: Some(db_error(error)), ..reply },
+        Err(error) => return failed(reply, error),
     };
     let model = reply.model.clone().unwrap_or_default();
     let request = ChatRequest { model: &model, turns: &turns, think: options.think, context: options.context };
@@ -256,10 +258,7 @@ async fn generate(
         Some(Ok(stats)) => (reply.status, reply.stats) = (Status::Done, Some(stats)),
         Some(Err(error)) => (reply.status, reply.error) = (Status::Error, Some(error.to_string())),
     }
-    if let Err(error) = db.save_reply(&reply) {
-        (reply.status, reply.error) = (Status::Error, Some(db_error(error)));
-    }
-    reply
+    db.finish_reply(&reply).unwrap_or_else(|error| failed(reply, error))
 }
 
 pub fn db_error(error: rusqlite::Error) -> String {
@@ -332,12 +331,17 @@ mod tests {
             .expect("koniec zdarzeń")
     }
 
-    async fn end(events: &mut UnboundedReceiver<ChatEvent>) -> Message {
+    /// Odpowiedzi na ostatnie pytanie, jakie są w czacie po zakończeniu próby.
+    async fn replies(events: &mut UnboundedReceiver<ChatEvent>) -> Vec<Message> {
         loop {
-            if let ChatEvent::End { message } = next(events).await {
-                return message;
+            if let ChatEvent::End { replies } = next(events).await {
+                return replies;
             }
         }
+    }
+
+    async fn end(events: &mut UnboundedReceiver<ChatEvent>) -> Message {
+        replies(events).await.pop().expect("brak odpowiedzi")
     }
 
     #[tokio::test]
@@ -441,13 +445,49 @@ mod tests {
         assert_eq!(server.request.await.unwrap().body["messages"].as_array().unwrap().len(), 1);
     }
 
+    /// Zaczyna pisać od nowa odpowiedź, która jest już gotowa.
+    fn retry_finished(chats: &Chats) -> (i64, UnboundedReceiver<ChatEvent>) {
+        let chat = chats.db.create_chat("t", "stary", 1).unwrap();
+        chats.db.add_user_message(chat.id, "pytanie", &[], 2).unwrap();
+        let started = chats.db.start_reply(chat.id, "stary", 3).unwrap();
+        chats.db.finish_reply(&Message { content: "stara".into(), status: Status::Done, ..started }).unwrap();
+        let (sender, events) = unbounded_channel();
+        chats.retry(chat.id, "nowy", OPTIONS, move |event| drop(sender.send(event))).unwrap();
+        (chat.id, events)
+    }
+
+    fn outline(replies: &[Message]) -> Vec<(&str, Status)> {
+        replies.iter().map(|reply| (reply.content.as_str(), reply.status)).collect()
+    }
+
+    #[tokio::test]
+    async fn blad_przy_pisaniu_od_nowa_zostawia_gotowa_odpowiedz() {
+        let pieces = vec![b"{\"error\":\"out of memory\"}\n".to_vec()];
+        let Setup { _dir, chats, server } = setup(pieces, Ending::Close).await;
+        let (id, mut events) = retry_finished(&chats);
+        let replies = replies(&mut events).await;
+        assert_eq!(outline(&replies), [("stara", Status::Done), ("", Status::Error)]);
+        assert_eq!(chats.db.messages(id).unwrap()[1..], replies);
+        let sent = server.request.await.unwrap().body["messages"].as_array().unwrap().len();
+        assert_eq!(sent, 1, "model nie widzi odpowiedzi, którą ma napisać od nowa");
+    }
+
+    #[tokio::test]
+    async fn zatrzymanie_pisania_od_nowa_zostawia_gotowa_odpowiedz() {
+        let Setup { _dir, chats, .. } = setup(vec![line("Pół")], Ending::WaitForClient).await;
+        let (id, mut events) = retry_finished(&chats);
+        next(&mut events).await;
+        chats.stop(id);
+        assert_eq!(outline(&replies(&mut events).await), [("stara", Status::Done), ("Pół", Status::Stopped)]);
+    }
+
     #[tokio::test]
     async fn usuniecie_czatu_przerywa_jego_odpowiedz() {
         let Setup { _dir, chats, server } = setup(vec![line("a")], Ending::WaitForClient).await;
         let (started, mut events) = ask(&chats, question(None, "?"));
         next(&mut events).await;
         chats.delete(started.chat.id).unwrap();
-        end(&mut events).await;
+        assert_eq!(replies(&mut events).await, []);
         timeout(Duration::from_secs(5), server.request).await.expect("połączenie nadal otwarte").unwrap();
         assert!(chats.db.list_chats("").unwrap().is_empty());
         assert!(chats.db.messages(started.chat.id).unwrap().is_empty());

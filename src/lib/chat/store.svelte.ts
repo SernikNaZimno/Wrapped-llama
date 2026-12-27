@@ -31,13 +31,14 @@ export class Conversation {
   }
 
   apply(event: ChatEvent) {
-    const reply = this.messages.at(-1)!;
     if (event.type === 'end') {
-      Object.assign(reply, event.message);
-    } else {
-      reply.content += event.content;
-      reply.thinking += event.thinking;
+      // Zwykle jest jedna. Po nieudanej próbie wraca też poprzednia, bo nic jej nie zastąpiło.
+      this.messages.splice(-1, 1, ...event.replies);
+      return;
     }
+    const reply = this.messages.at(-1)!;
+    reply.content += event.content;
+    reply.thinking += event.thinking;
   }
 }
 
@@ -98,7 +99,7 @@ export class ChatStore {
     if (!conversation) return;
     await this.#run(async (onEvent) => {
       const started = await ipc.retry(conversation.id, model, options, onEvent);
-      if (conversation.messages.at(-1)?.role === 'assistant') conversation.messages.pop();
+      while (conversation.messages.at(-1)?.role === 'assistant') conversation.messages.pop();
       return started;
     });
   }

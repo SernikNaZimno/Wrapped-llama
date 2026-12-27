@@ -35,6 +35,10 @@
 
     {#if message.content}<Markdown text={message.content} live={writing} />{/if}
 
+    {#if message.stats?.cut}
+      <p class="cut">Odpowiedź urwała się na limicie długości. Pomoże większy kontekst albo nowa rozmowa.</p>
+    {/if}
+
     {#if message.status === 'error'}
       <Problem action="Ponów" onaction={onretry}>{message.error}</Problem>
     {/if}
@@ -69,6 +73,11 @@
   }
   .reply > :global([role='alert']) {
     margin-top: 12px;
+  }
+  .cut {
+    margin: 10px 0 0;
+    color: var(--text-2);
+    font-size: 14px;
   }
   .actions {
     display: flex;

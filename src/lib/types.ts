@@ -16,6 +16,8 @@ export interface Stats {
   replyMs: number;
   /** Rozmiar kontekstu, z jakim działał model. */
   context: number;
+  /** Model doszedł do limitu długości, więc odpowiedź nie ma końca. */
+  cut: boolean;
 }
 
 export interface Message {
@@ -45,7 +47,7 @@ export interface Model {
 
 export type ChatEvent =
   | { type: 'delta'; content: string; thinking: string }
-  | { type: 'end'; message: Message };
+  | { type: 'end'; replies: Message[] };
 
 export interface ChatOptions {
   /** `null` zostawia decyzję modelowi. */

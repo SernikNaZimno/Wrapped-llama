@@ -43,6 +43,9 @@ pub struct Stats {
     pub reply_ms: u64,
     /// Rozmiar kontekstu, z jakim działał model.
     pub context: u32,
+    /// Model doszedł do limitu długości, więc odpowiedź nie ma końca.
+    #[serde(default)]
+    pub cut: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -213,27 +216,7 @@ impl Db {
     }
 
     pub fn messages(&self, chat_id: i64) -> Result<Vec<Message>> {
-        let connection = self.connection();
-        let mut messages: Vec<Message> = connection
-            .prepare_cached(
-                "SELECT id, chat_id, role, content, thinking, model, status, error, stats, created_at
-                 FROM messages WHERE chat_id = ?1 ORDER BY id",
-            )?
-            .query_map([chat_id], message_from_row)?
-            .collect::<Result<_>>()?;
-
-        let mut statement = connection.prepare_cached(
-            "SELECT message_id, id FROM images
-             WHERE message_id IN (SELECT id FROM messages WHERE chat_id = ?1) ORDER BY id",
-        )?;
-        let mut rows = statement.query([chat_id])?;
-        while let Some(row) = rows.next()? {
-            let message_id: i64 = row.get(0)?;
-            if let Ok(position) = messages.binary_search_by_key(&message_id, |message| message.id) {
-                messages[position].images.push(row.get(1)?);
-            }
-        }
-        Ok(messages)
+        messages_after(&self.connection(), chat_id, 0)
     }
 
     pub fn add_user_message(&self, chat_id: i64, content: &str, images: &[NewImage], now: i64) -> Result<Message> {
@@ -263,30 +246,45 @@ impl Db {
     pub fn save_reply(&self, reply: &Message) -> Result<()> {
         let mut connection = self.connection();
         let transaction = connection.transaction()?;
-        let stats = reply.stats.as_ref().and_then(|stats| serde_json::to_string(stats).ok());
-        let changed = transaction.execute(
-            "UPDATE messages SET content = ?2, thinking = ?3, status = ?4, error = ?5, stats = ?6 WHERE id = ?1",
-            params![reply.id, reply.content, reply.thinking, reply.status, reply.error, stats],
-        )?;
-        // Czat mógł zostać usunięty w trakcie odpowiedzi. Zapisy w trakcie pisania nie ruszają indeksu.
-        if changed > 0 && reply.status != Status::Streaming {
-            index(&transaction, reply.id, &reply.content)?;
-        }
+        write_reply(&transaction, reply)?;
         transaction.commit()
     }
 
-    /// Usuwa odpowiedź po ostatnim pytaniu, żeby można było ją wygenerować ponownie.
-    pub fn drop_last_reply(&self, chat_id: i64) -> Result<()> {
-        self.connection().execute(
-            "DELETE FROM messages WHERE chat_id = ?1 AND role = ?2
-             AND id > (SELECT max(id) FROM messages WHERE chat_id = ?1 AND role = ?3)",
-            params![chat_id, Role::Assistant, Role::User],
+    /// Zapisuje zakończoną odpowiedź i zwraca wszystkie, jakie są teraz po ostatnim pytaniu.
+    /// Gotowa zastępuje poprzednie. Nieudana staje obok nich, żeby nic nie przepadło.
+    pub fn finish_reply(&self, reply: &Message) -> Result<Vec<Message>> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction()?;
+        write_reply(&transaction, reply)?;
+        let replies = messages_after(&transaction, reply.chat_id, last_question(&transaction, reply.chat_id)?)?;
+        let alone = replies.len() == 1;
+        let (kept, dropped): (Vec<_>, Vec<_>) =
+            replies.into_iter().partition(|message| match (reply.status, reply.content.is_empty()) {
+                (Status::Done, false) => message.id == reply.id,
+                (Status::Stopped, true) => alone || message.id != reply.id,
+                _ => true,
+            });
+        for message in dropped {
+            transaction.execute("DELETE FROM messages WHERE id = ?1", [message.id])?;
+        }
+        transaction.commit()?;
+        Ok(kept)
+    }
+
+    /// Usuwa nieudane próby odpowiedzi na ostatnie pytanie, zanim zacznie się następna.
+    pub fn drop_unfinished_replies(&self, chat_id: i64) -> Result<()> {
+        let connection = self.connection();
+        connection.execute(
+            "DELETE FROM messages WHERE chat_id = ?1 AND id > ?2 AND (status <> ?3 OR content = '')",
+            params![chat_id, last_question(&connection, chat_id)?, Status::Done],
         )?;
         Ok(())
     }
 
+    /// Rozmowa dla modelu, do ostatniego pytania włącznie. Dalej jest już tylko odpowiedź, którą ma napisać od nowa.
     pub fn history(&self, chat_id: i64) -> Result<Vec<Turn>> {
-        let messages = self.messages(chat_id)?;
+        let mut messages = self.messages(chat_id)?;
+        messages.truncate(messages.iter().rposition(|message| message.role == Role::User).map_or(0, |last| last + 1));
         let mut turns = Vec::with_capacity(messages.len());
         for message in messages {
             if message.role == Role::Assistant && message.content.is_empty() {
@@ -338,6 +336,51 @@ fn insert_message(
         stats: None,
         created_at: now,
     })
+}
+
+fn write_reply(transaction: &Transaction, reply: &Message) -> Result<()> {
+    let stats = reply.stats.as_ref().and_then(|stats| serde_json::to_string(stats).ok());
+    let changed = transaction.execute(
+        "UPDATE messages SET content = ?2, thinking = ?3, status = ?4, error = ?5, stats = ?6 WHERE id = ?1",
+        params![reply.id, reply.content, reply.thinking, reply.status, reply.error, stats],
+    )?;
+    // Czat mógł zostać usunięty w trakcie odpowiedzi. Zapisy w trakcie pisania nie ruszają indeksu.
+    if changed > 0 && reply.status != Status::Streaming {
+        index(transaction, reply.id, &reply.content)?;
+    }
+    Ok(())
+}
+
+/// Identyfikator ostatniego pytania w czacie. Wszystko, co jest dalej, to odpowiedzi na nie.
+fn last_question(connection: &Connection, chat_id: i64) -> Result<i64> {
+    connection.query_row(
+        "SELECT ifnull(max(id), 0) FROM messages WHERE chat_id = ?1 AND role = ?2",
+        params![chat_id, Role::User],
+        |row| row.get(0),
+    )
+}
+
+fn messages_after(connection: &Connection, chat_id: i64, after: i64) -> Result<Vec<Message>> {
+    let mut messages: Vec<Message> = connection
+        .prepare_cached(
+            "SELECT id, chat_id, role, content, thinking, model, status, error, stats, created_at
+             FROM messages WHERE chat_id = ?1 AND id > ?2 ORDER BY id",
+        )?
+        .query_map([chat_id, after], message_from_row)?
+        .collect::<Result<_>>()?;
+
+    let mut statement = connection.prepare_cached(
+        "SELECT message_id, id FROM images
+         WHERE message_id IN (SELECT id FROM messages WHERE chat_id = ?1 AND id > ?2) ORDER BY id",
+    )?;
+    let mut rows = statement.query([chat_id, after])?;
+    while let Some(row) = rows.next()? {
+        let message_id: i64 = row.get(0)?;
+        if let Ok(position) = messages.binary_search_by_key(&message_id, |message| message.id) {
+            messages[position].images.push(row.get(1)?);
+        }
+    }
+    Ok(messages)
 }
 
 fn chat_from_row(row: &Row) -> Result<ChatSummary> {
@@ -435,7 +478,7 @@ mod tests {
         answer.content = "Lamę.".into();
         answer.thinking = "Długie uszy".into();
         answer.status = Status::Done;
-        answer.stats = Some(Stats { prompt_tokens: 12, reply_tokens: 3, reply_ms: 90, context: 16384 });
+        answer.stats = Some(Stats { prompt_tokens: 12, reply_tokens: 3, reply_ms: 90, context: 16384, cut: true });
         db.save_reply(&answer).unwrap();
 
         assert_eq!(db.messages(chat.id).unwrap(), [question.clone(), answer]);
@@ -553,18 +596,29 @@ mod tests {
     }
 
     #[test]
-    fn ponowienie_usuwa_tylko_ostatnia_odpowiedz() {
+    fn gotowa_odpowiedz_ustepuje_dopiero_nowej_gotowej() {
         let (_dir, db) = db();
         let chat = db.create_chat("t", "m", 1).unwrap();
         db.add_user_message(chat.id, "jeden", &[], 2).unwrap();
         reply(&db, chat.id, "odp. 1", 3);
         db.add_user_message(chat.id, "dwa", &[], 4).unwrap();
         reply(&db, chat.id, "odp. 2", 5);
+        let contents = |messages: Vec<Message>| messages.into_iter().map(|message| message.content).collect::<Vec<_>>();
+        let all = || contents(db.messages(chat.id).unwrap());
+        let attempt = |content: &str, status| {
+            db.drop_unfinished_replies(chat.id).unwrap();
+            let started = db.start_reply(chat.id, "m", 6).unwrap();
+            assert_eq!(db.history(chat.id).unwrap().last().unwrap().content, "dwa", "model pisze od nowa");
+            contents(db.finish_reply(&Message { content: content.into(), status, ..started }).unwrap())
+        };
 
-        db.drop_last_reply(chat.id).unwrap();
-        db.drop_last_reply(chat.id).unwrap(); // drugi raz nie może ruszyć pytania
-        let contents: Vec<_> = db.messages(chat.id).unwrap().into_iter().map(|message| message.content).collect();
-        assert_eq!(contents, ["jeden", "odp. 1", "dwa"]);
+        assert_eq!(attempt("", Status::Stopped), ["odp. 2"], "zatrzymana przed pierwszym słowem znika");
+        assert_eq!(attempt("urwana", Status::Error), ["odp. 2", "urwana"]);
+        assert_eq!(attempt("połowa", Status::Stopped), ["odp. 2", "połowa"], "poprzednia nieudana próba znika");
+        assert_eq!(attempt("", Status::Done), ["odp. 2", ""], "pusta niczego nie zastępuje");
+        assert_eq!(all(), ["jeden", "odp. 1", "dwa", "odp. 2", ""]);
+        assert_eq!(attempt("nowa", Status::Done), ["nowa"]);
+        assert_eq!(all(), ["jeden", "odp. 1", "dwa", "nowa"]);
     }
 
     #[test]

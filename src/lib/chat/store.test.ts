@@ -67,7 +67,7 @@ test('tekst, który przyszedł przed potwierdzeniem wysłania, nie ginie', async
   emit(delta('!'));
   expect(store.active?.messages[1]).toMatchObject({ content: 'Dzień dobry!', thinking: 'myśl', status: 'streaming' });
 
-  emit({ type: 'end', message: message(3, { id: 2, content: 'Dzień dobry!', status: 'done' }) });
+  emit({ type: 'end', replies: [message(3, { id: 2, content: 'Dzień dobry!', status: 'done' })] });
   expect(store.active?.busy).toBe(false);
 });
 
@@ -87,7 +87,7 @@ test('odpowiedź pisze się dalej w tle, a powrót do czatu pokazuje całość',
   expect(texts(store)).toEqual(['pytanie', 'pierwsza druga']);
 
   await store.open(1);
-  emit({ type: 'end', message: message(3, { id: 2, content: 'pierwsza druga.' }) });
+  emit({ type: 'end', replies: [message(3, { id: 2, content: 'pierwsza druga.' })] });
   expect(store.isBusy(3)).toBe(false);
   await store.open(3);
   expect(api.messages).toHaveBeenLastCalledWith(3); // skończony czat pochodzi już z bazy
@@ -137,6 +137,31 @@ test('ponowienie zastępuje ostatnią odpowiedź', async () => {
   api.retry.mock.calls[0]![3](delta('dobra'));
   expect(api.retry.mock.calls[0]!.slice(0, 3)).toEqual([1, 'gemma', OPTIONS]);
   expect(store.active?.messages.map((item) => [item.id, item.content])).toEqual([[1, 'pytanie'], [3, 'dobra']]);
+});
+
+test('gotowa odpowiedź wraca, gdy nowa się nie udała', async () => {
+  const store = new ChatStore();
+  const question = message(1, { id: 1, role: 'user', content: 'pytanie' });
+  const old = message(1, { id: 2, content: 'stara' });
+  const shown = () => store.active?.messages.map(({ id, status }) => `${id} ${status}`);
+  const retry = async (id: number) => {
+    api.retry.mockResolvedValueOnce({ chat: chat(1), messages: [message(1, { id, status: 'streaming' })] });
+    await store.retry('gemma', OPTIONS);
+    return api.retry.mock.lastCall![3];
+  };
+  api.messages.mockResolvedValue([question, old]);
+  await store.open(1);
+
+  let emit = await retry(3);
+  expect(shown()).toEqual(['1 done', '3 streaming']);
+  emit({ type: 'end', replies: [old, message(1, { id: 3, status: 'error', error: 'brak pamięci' })] });
+  expect(shown()).toEqual(['1 done', '2 done', '3 error']);
+  expect(store.active?.busy).toBe(false);
+
+  emit = await retry(4);
+  expect(shown()).toEqual(['1 done', '4 streaming']);
+  emit({ type: 'end', replies: [old] }); // zatrzymana przed pierwszym słowem
+  expect(shown()).toEqual(['1 done', '2 done']);
 });
 
 test('usunięcie otwartego czatu wraca do nowego, a innego nie rusza widoku', async () => {

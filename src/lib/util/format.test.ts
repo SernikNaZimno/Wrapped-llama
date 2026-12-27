@@ -15,8 +15,8 @@ test('rozmiary i liczby po polsku', () => {
 });
 
 test('szybkość odpowiedzi', () => {
-  expect(speed({ promptTokens: 1, replyTokens: 61, replyMs: 2000, context: 1 })).toBe('30,5 tok/s');
-  expect(speed({ promptTokens: 1, replyTokens: 0, replyMs: 0, context: 1 })).toBeNull();
+  expect(speed({ promptTokens: 1, replyTokens: 61, replyMs: 2000, context: 1, cut: false })).toBe('30,5 tok/s');
+  expect(speed({ promptTokens: 1, replyTokens: 0, replyMs: 0, context: 1, cut: false })).toBeNull();
 });
 
 test('czas trwania', () => {
