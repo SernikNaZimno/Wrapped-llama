@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { launch, sleep } from './app.mjs';
 import { MODELS } from './fake-ollama.mjs';
 import { codeScenario, eventually } from './kit.mjs';
@@ -151,8 +152,11 @@ await step('po ponownym uruchomieniu sesje widać od razu i da się wrócić', a
   assert.equal(JSON.stringify(lastRequest().messages).includes('Przeczytaj plik'), true, 'agent pamięta rozmowę');
   await shot('powrot');
   await idle();
-  const titles = await sessions().getByRole('listitem').allInnerTexts();
-  assert.deepEqual(titles.map((title) => title.trim()), ['Przeczytaj plik', 'Długa odpowiedź'], 'bez pustych sesji');
+  // Kolejność zmienia się dopiero, gdy Qwen Code zapisze sesję i odda nową listę.
+  await eventually('na górze ostatnio używana, bez pustych sesji', async () => {
+    const titles = await sessions().getByRole('listitem').allInnerTexts();
+    return isDeepStrictEqual(titles.map((title) => title.trim()), ['Przeczytaj plik', 'Długa odpowiedź']);
+  });
 });
 
 await step('zabity Qwen Code: powód, a potem ta sama rozmowa', async () => {

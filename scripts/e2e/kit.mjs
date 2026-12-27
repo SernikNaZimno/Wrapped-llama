@@ -85,6 +85,8 @@ export async function codeScenario(name, { models } = {}) {
   const test = scenario(name, () => ollama.close());
   const { step, button } = test;
   const options = { dataDir: path.join(base, 'dane'), env: { OLLAMA_HOST: ollama.host, QWEN_HOME: home } };
+  /** Agent skończył i można pisać dalej. */
+  const idle = () => button('Zatrzymaj').waitFor({ state: 'detached', timeout: 20_000 });
 
   return Object.assign(Object.create(test, Object.getOwnPropertyDescriptors(test)), {
     base,
@@ -108,6 +110,7 @@ export async function codeScenario(name, { models } = {}) {
       await test.page.getByText('Qwen Code działa').waitFor({ timeout: 20_000 });
     },
     async ask(text) {
+      await idle(); // dopóki agent pracuje, Enter nie wysyła
       const composer = test.page.getByRole('textbox', { name: 'Wiadomość' });
       await composer.fill(text);
       await composer.press('Enter');
@@ -117,8 +120,7 @@ export async function codeScenario(name, { models } = {}) {
       await test.page.getByRole('menuitemradio', { name: new RegExp(`^${label}`) }).click();
       await button(`Tryb: ${label}`).waitFor();
     },
-    /** Agent skończył i można pisać dalej. */
-    idle: () => button('Zatrzymaj').waitFor({ state: 'detached', timeout: 20_000 }),
+    idle,
     /** Procesy Qwen Code uruchomione przez testowaną aplikację. */
     agents() {
       const query = `Get-CimInstance Win32_Process -Filter 'ParentProcessId=${test.app.child.pid}' | Where-Object Name -eq 'node.exe' | ForEach-Object ProcessId`;
