@@ -111,4 +111,5 @@ node scripts/e2e/sessions.mjs
 
 Część systemowa jest w Ruście ([Tauri 2](https://tauri.app)), a okno w Svelte 5
 i TypeScripcie. Projekt opisuje
-[docs/superpowers/specs](docs/superpowers/specs/2026-12-26-wrapped-llama-design.md).
+[docs/superpowers/specs](docs/superpowers/specs/2026-12-26-wrapped-llama-design.md),
+a przyjęte rozwiązania i znane ograniczenia [docs/decyzje.md](docs/decyzje.md).
