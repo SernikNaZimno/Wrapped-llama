@@ -103,7 +103,7 @@ await step('model i kontekst zmieniają się w trwającej sesji', async () => {
   await button('Model: lama-testowa:7b').click();
   await shot('modele');
   assert.equal(await test.page.getByRole('menuitemradio', { name: /mala-lama/ }).count(), 0, 'model bez narzędzi');
-  await test.page.getByRole('menuitemradio', { name: '64k' }).click();
+  await test.page.getByRole('menuitemradio', { name: '256k' }).click();
   await test.page.keyboard.press('Escape');
   await sleep(MENU_PAUSE);
   await button('Model: lama-testowa:7b').click();
@@ -111,7 +111,8 @@ await step('model i kontekst zmieniają się w trwającej sesji', async () => {
   await button('Model: duza-lama:30b').waitFor();
   await ask('Przeczytaj plik jeszcze raz');
   await replies().getByText('W pliku są trzy linie.').waitFor({ timeout: 15_000 });
-  assert.equal(lastRequest().model, 'wrapped-llama/duza-lama-30b:64k');
+  assert.equal(lastRequest().model, 'wrapped-llama/duza-lama-30b:256k');
+  await test.page.locator('main:not([hidden])').getByText(/^\d+k z 256k$/).waitFor();
   await idle();
 });
 

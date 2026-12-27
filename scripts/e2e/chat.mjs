@@ -127,10 +127,36 @@ await step('odpowiedź ucięta na limicie mówi, co pomoże', async () => {
 
 await step('nieudane pisanie od nowa zostawia gotową odpowiedź', async () => {
   await button('Ponów').click();
-  await replies().getByText('model requires more system memory').waitFor();
+  await replies().getByText('model is too large for system memory').waitFor();
+  await replies().getByText('pomaga mniejszy kontekst').waitFor();
   await replies().getByText('Dawno, dawno temu').waitFor();
   assert.equal(await replies().count(), 2);
   await shot('nieudane-ponowienie');
+});
+
+await step('kontekst da się zwiększyć do 256k', async () => {
+  await test.page.keyboard.press('Control+n');
+  await test.page.getByRole('button', { name: /^Model:/ }).click();
+  const sizes = test.page.getByRole('group', { name: 'Kontekst' });
+  assert.deepEqual(await sizes.getByRole('menuitemradio').allInnerTexts(), ['8k', '16k', '32k', '64k', '128k', '256k']);
+  await shot('konteksty');
+  // Długa lista modeli dokłada menu pasek przewijania. Obok niego rozmiary też mają się zmieścić, razem z marginesem.
+  const margin = await sizes.evaluate((row) => {
+    const { style } = row.parentElement;
+    style.maxHeight = '120px';
+    const { right } = row.lastElementChild.getBoundingClientRect();
+    const margin = row.getBoundingClientRect().right - right;
+    style.maxHeight = '';
+    return margin;
+  });
+  assert.ok(margin > 1, `rozmiary nie mieszczą się w menu, margines: ${margin} px`);
+  await sizes.getByRole('menuitemradio', { name: '256k' }).click();
+  await test.page.keyboard.press('Escape');
+  await ask('Pytanie z długą historią');
+  await replies().getByText(/z 262\s144 tokenów/).waitFor();
+  assert.equal(ollama.chats().at(-1).options.num_ctx, 262144);
+  // Tuż po zamknięciu menu pomija kliknięcie w swój przycisk, a następny krok zaczyna się właśnie od niego.
+  await sleep(200);
 });
 
 await step('zmiana modelu dotyczy tylko tego czatu', async () => {

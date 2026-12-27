@@ -7,7 +7,7 @@ export const MODELS = [
   {
     name: 'lama-testowa:7b',
     size: 4_700_000_000,
-    details: { parameter_size: '7.0B', quantization_level: 'Q4_K_M', context_length: 131072 },
+    details: { parameter_size: '7.0B', quantization_level: 'Q4_K_M', context_length: 262144 },
     capabilities: ['completion', 'vision', 'tools', 'thinking'],
   },
   {
@@ -50,7 +50,7 @@ function* script(text, attempt) {
     yield* words('Dawno, dawno temu', 10);
     yield [10, { done_reason: 'length' }];
   } else if (text.includes('bajka')) {
-    yield [10, { error: 'model requires more system memory' }];
+    yield [10, { error: 'model is too large for system memory' }];
   } else if (text.includes('20 tysięcy')) {
     const long = MARKDOWN.repeat(Math.ceil(20_000 / MARKDOWN.length));
     for (let i = 0; i < long.length; i += 16) yield [5, { content: long.slice(i, i + 16) }];
