@@ -83,7 +83,7 @@ Drobne rzeczy, które nie przeszkadzają w pracy:
 - gdy Qwen Code odrzuci zmianę nazwy sesji, aplikacja o tym nie mówi,
 - na liście jest najwyżej 100 ostatnich sesji z folderu, a foldery spoza 10 ostatnich nie
   odświeżają się przy starcie,
-- linie dłuższe niż 1000 znaków są w podglądzie zmian ucięte,
+- linie dłuższe niż 1000 znaków są w podglądzie zmian ucięte, także na karcie zgody,
 - odpowiedź urwana przez awarię aplikacji jest w czacie, ale wyszukiwarka jej nie znajduje,
 - przełączenie czatu tam i z powrotem w ułamku sekundy po wysłaniu może pokazać odpowiedź,
   która się nie odświeża,

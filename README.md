@@ -15,7 +15,7 @@ i zmienia pliki w wybranym folderze.
 
 - odpowiedź pisana na żywo, z kolorowanym kodem, tabelami i przyciskiem kopiowania,
 - wszystkie rozmowy zapisane na dysku, z wyszukiwarką po tytułach i treści,
-- osobny model dla każdej rozmowy, wybór rozmiaru kontekstu, „myślenie” na życzenie,
+- osobny model dla każdej rozmowy, wybór rozmiaru kontekstu i przycisk wyłączający „myślenie”,
 - obrazy wklejane, przeciągane albo dodawane przyciskiem (dla modeli, które je widzą),
 - przejście do innej rozmowy nie przerywa odpowiedzi.
 
