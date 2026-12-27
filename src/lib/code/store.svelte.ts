@@ -447,7 +447,8 @@ export class CodeStore {
   #failed(peer: Peer, reason: string) {
     if (this.#peer !== peer) return; // tego procesu już nie używamy
     this.#disconnect();
-    this.phase = 'failed';
+    // O niedziałającej Ollamie mówi już osobny komunikat, a Qwen Code ruszy przy następnej próbie.
+    this.phase = ollama.state === 'failed' ? 'off' : 'failed';
     this.problem = reason;
   }
 

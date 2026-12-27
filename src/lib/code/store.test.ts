@@ -283,6 +283,18 @@ test('sesja otwarta w trakcie uruchamiania Ollamy czeka na modele', async () => 
   expect([store.phase, store.active?.loaded]).toEqual(['ready', true]);
 });
 
+test('gdy Ollama nie rusza, panel nie zgłasza awarii Qwen Code, a sesję da się otworzyć później', async () => {
+  localStorage.setItem('sesje', JSON.stringify([{ id: 'stara', folder: 'C:\\A', title: 'x', updatedAt: 1 }]));
+  store = new CodeStore();
+  api.connect.mockRejectedValue('Ollama nie odpowiada.');
+  await expect(store.open('stara')).rejects.toThrow('Ollama nie odpowiada.');
+  expect([store.phase, ollama.state]).toEqual(['off', 'failed']);
+
+  api.connect.mockResolvedValue('1.0');
+  await store.open('stara');
+  expect([store.phase, store.active?.loaded]).toEqual(['ready', true]);
+});
+
 test('śmierć procesu kończy turę, a następne polecenie wznawia sesję bez powtórzeń', async () => {
   const session = await opened();
   store.send('Pierwsze', []);
