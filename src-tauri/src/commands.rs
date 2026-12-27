@@ -75,6 +75,12 @@ pub fn is_folder(path: PathBuf) -> bool {
     path.is_dir()
 }
 
+/// Model z ustawień Qwen Code. Panel Code zaczyna od niego.
+#[tauri::command]
+pub fn qwen_model() -> Option<String> {
+    qwen::usual_model()
+}
+
 /// Uruchamia Qwen Code od nowa i zwraca modele, z których może korzystać. Wszystko, co
 /// powie, idzie do okna jednym kanałem, więc odpowiedzi nie wyprzedzają zdarzeń.
 #[tauri::command]

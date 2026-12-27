@@ -63,7 +63,7 @@
   // Panel Code i samo Qwen Code ruszają dopiero przy pierwszym wejściu w tę zakładkę.
   let codeOpened = $state(false);
   $effect(() => {
-    if (prefs.mode === 'code') codeOpened = true;
+    if (prefs.mode === 'code' && !codeOpened) void code.prepare().finally(() => (codeOpened = true));
     if (codeOpened && code.model && !code.active) untrack(() => code.startNew());
   });
 

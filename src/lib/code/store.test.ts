@@ -8,7 +8,7 @@ import { CodeStore } from './store.svelte';
 import type { Item, Update } from './transcript';
 
 vi.mock('../ipc', () => ({
-  ipc: Object.fromEntries(['isFolder', 'qwenStart', 'qwenSend', 'variant'].map((name) => [name, vi.fn()])),
+  ipc: Object.fromEntries(['isFolder', 'qwenModel', 'qwenStart', 'qwenSend', 'variant'].map((name) => [name, vi.fn()])),
 }));
 const api = vi.mocked(ipc);
 
@@ -122,6 +122,18 @@ async function opened(folder = 'C:\\A') {
   return session;
 }
 
+test('nowe sesje zaczynają od modelu z ustawień Qwen Code, dopóki użytkownik nie wybierze innego', async () => {
+  for (const [usual, first] of [['duza', 'duza'], ['mala', 'qwen'], ['gpt-w-chmurze', 'qwen'], [null, 'qwen']] as const) {
+    api.qwenModel.mockResolvedValue(usual);
+    await store.prepare();
+    expect(store.model?.name, `w ustawieniach ${usual}`).toBe(first);
+  }
+  api.qwenModel.mockResolvedValue('duza');
+  await store.prepare();
+  prefs.codeModel = 'qwen';
+  expect(store.model?.name).toBe('qwen');
+});
+
 test('otwarcie folderu uruchamia Qwen Code z modelem, który ma narzędzia i dość kontekstu', async () => {
   expect(store.models.map((item) => item.name)).toEqual(['qwen', 'duza']);
   store.openFolder('C:\\A');
@@ -149,6 +161,15 @@ test('polecenie widać od razu, a wysyła się po starcie', async () => {
   agent.finish();
   await until(() => expect(store.active!.busy).toBe(false));
   expect(texts(store.active!.items)).toEqual(['Zrób to', 'Gotowe']);
+});
+
+test('sesja znaleziona na dysku przed pierwszym poleceniem jest na liście tylko raz', async () => {
+  agent.replies['session/list'] = () => ({ sessions: [{ sessionId: 's1', title: '(session)', updatedAt: '2026-01-01T00:00:00Z' }] });
+  await opened();
+  await until(() => expect(store.sessions).toHaveLength(1));
+  store.send('Zrób to', []);
+  await until(() => expect(agent.calls('session/prompt')).toHaveLength(1));
+  expect(store.sessions).toMatchObject([{ id: 's1', title: 'Zrób to' }]);
 });
 
 test('odpowiedź trafia do swojej sesji, także gdy widać inną', async () => {

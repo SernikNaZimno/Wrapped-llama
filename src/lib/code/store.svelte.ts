@@ -124,8 +124,15 @@ export class CodeStore {
 
   /** Modele, z którymi agent sobie poradzi. */
   models = $derived(ollama.models.filter((model) => model.tools && contextsOf(model).length > 0));
+  /** Model z ustawień Qwen Code. */
+  #usual = $state<string | null>(null);
   /** Model i kontekst dla nowych sesji. */
-  model = $derived(this.models.find((model) => model.name === prefs.codeModel) ?? this.models[0] ?? null);
+  model = $derived(
+    this.models.find((model) => model.name === prefs.codeModel) ??
+      this.models.find((model) => model.name === this.#usual) ??
+      this.models[0] ??
+      null,
+  );
   context = $derived(closestContext(this.model, prefs.codeContext));
 
   /** Sesje, które są w pamięci okna. */
@@ -148,6 +155,11 @@ export class CodeStore {
   /** Agent czeka na decyzję użytkownika. */
   isWaiting(id: string) {
     return (this.#open.get(id)?.permissions.length ?? 0) > 0;
+  }
+
+  /** Do wywołania przed pierwszą sesją: sprawdza, od którego modelu zacząć. */
+  async prepare() {
+    this.#usual = await ipc.qwenModel();
   }
 
   openFolder(folder: string) {
@@ -305,7 +317,9 @@ export class CodeStore {
       turn.sent = true;
       if (!session.saved) {
         session.saved = true;
-        this.#list([{ id: session.id!, folder: session.folder, title: text, updatedAt: turn.startedAt }, ...this.sessions]);
+        // Lista mogła już znaleźć tę sesję na dysku, jeszcze bez nazwy.
+        const others = this.sessions.filter(({ id }) => id !== session.id);
+        this.#list([{ id: session.id!, folder: session.folder, title: text, updatedAt: turn.startedAt }, ...others]);
       }
       const prompt = [
         { type: 'text', text },

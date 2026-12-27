@@ -48,6 +48,7 @@ pub fn run() {
             commands::list_models,
             commands::load_chat,
             commands::ollama_connect,
+            commands::qwen_model,
             commands::qwen_send,
             commands::qwen_start,
             commands::rename_chat,
@@ -62,6 +63,8 @@ pub fn run() {
         Ok(app) => app.run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<Chats>().shutdown();
+                // Okna już nie ma, więc skrót ma otworzyć nowe, choć Qwen Code jeszcze się kończy.
+                tauri_plugin_single_instance::destroy(app);
                 tauri::async_runtime::block_on(app.state::<Qwen>().stop());
             }
         }),

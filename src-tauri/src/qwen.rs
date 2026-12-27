@@ -102,6 +102,17 @@ pub fn overlay(variants: &[Variant], selected: &str, ollama: &str) -> Value {
     })
 }
 
+/// Model, którego użytkownik używa w Qwen Code poza tą aplikacją.
+pub fn usual_model() -> Option<String> {
+    let home = std::env::var_os("QWEN_HOME").map(PathBuf::from);
+    model_in(&home.or_else(|| Some(Path::new(&std::env::var_os("USERPROFILE")?).join(".qwen")))?)
+}
+
+fn model_in(home: &Path) -> Option<String> {
+    let settings: Value = serde_json::from_slice(&fs::read(home.join("settings.json")).ok()?).ok()?;
+    Some(settings["model"]["name"].as_str()?.to_owned())
+}
+
 /// Jedyne w aplikacji uruchomione Qwen Code.
 #[derive(Default)]
 pub struct Qwen {
@@ -202,6 +213,8 @@ impl Process {
             .env("QWEN_CODE_SYSTEM_SETTINGS_PATH", settings)
             // Limit długości całej odpowiedzi da się wyłączyć tylko zmienną.
             .env("QWEN_STREAM_MAX_LIFETIME_MS", "0")
+            // Bez tego Qwen Code uruchamia samo siebie drugi raz: startuje dłużej i bierze 200 MB pamięci więcej.
+            .env("QWEN_CODE_NO_RELAUNCH", "true")
             .env(KEY_ENV, "ollama")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -439,6 +452,20 @@ mod tests {
         assert!(settings["tools"].is_null());
     }
 
+    #[test]
+    fn czyta_model_z_ustawien_uzytkownika() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(model_in(dir.path()), None, "nie ma pliku");
+        for (settings, model) in [
+            (r#"{ "model": { "name": "qwen3.5:9b" }, "ui": {} }"#, Some("qwen3.5:9b".to_owned())),
+            (r#"{ "ui": {} }"#, None),
+            ("to nie jest JSON", None),
+        ] {
+            fs::write(dir.path().join("settings.json"), settings).unwrap();
+            assert_eq!(model_in(dir.path()), model, "{settings}");
+        }
+    }
+
     /// Agent zastępczy: odsyła to, co dostał, razem z tym, co widzi w swoim środowisku.
     const AGENT: &str = r#"
         console.log('(node:1) ostrzeżenie, które nie jest JSON-em');
@@ -449,8 +476,8 @@ mod tests {
             const { method, params } = JSON.parse(line);
             if (method === 'awaria') { console.error('Zażółć: brak pliku'); process.exit(3); }
             if (method === 'upór') setInterval(() => {}, 1000);
-            const { WRAPPED_LLAMA_KEY: key, QWEN_CODE_SYSTEM_SETTINGS_PATH: settings } = process.env;
-            console.log(JSON.stringify({ z: params, key, settings, cwd: process.cwd() }));
+            const { WRAPPED_LLAMA_KEY: key, QWEN_CODE_SYSTEM_SETTINGS_PATH: settings, QWEN_CODE_NO_RELAUNCH: single } = process.env;
+            console.log(JSON.stringify({ z: params, key, settings, single, cwd: process.cwd() }));
         });
     "#;
 
@@ -500,10 +527,8 @@ mod tests {
         let folder = agent.dir.path().to_path_buf();
         for text in ["pierwsza 🦙", "druga"] {
             let settings = folder.join("nakładka.json");
-            assert_eq!(
-                agent.next().await,
-                Event::Message(json!({ "z": text, "key": "ollama", "settings": settings, "cwd": folder }))
-            );
+            let expected = json!({ "z": text, "key": "ollama", "settings": settings, "single": "true", "cwd": folder });
+            assert_eq!(agent.next().await, Event::Message(expected));
         }
     }
 

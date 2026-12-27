@@ -19,6 +19,8 @@ export const ipc = {
     invoke<Started>('retry_reply', { id, model, options, onEvent: new Channel(onEvent) }),
 
   isFolder: (path: string) => invoke<boolean>('is_folder', { path }),
+  /** Model z ustawień Qwen Code, jeśli jakiś w nich jest. */
+  qwenModel: () => invoke<string | null>('qwen_model'),
   /** Uruchamia Qwen Code od nowa. `onMessage` dostaje wszystko, co powie, na końcu `closed`. */
   qwenStart: (model: string, context: number, contexts: number[], onMessage: (message: Incoming) => void) =>
     invoke<Variant[]>('qwen_start', { model, context, contexts, onMessage: new Channel(onMessage) }),
