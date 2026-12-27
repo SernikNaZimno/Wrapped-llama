@@ -36,7 +36,7 @@
     {#each questions as { question, options, multiSelect }, index (index)}
       <fieldset>
         <legend>{question}</legend>
-        {#each options as { label, description } (label)}
+        {#each options as { label, description }, choice (choice)}
           <label>
             <input
               type={multiSelect ? 'checkbox' : 'radio'}

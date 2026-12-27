@@ -50,10 +50,46 @@ export function describeTool(tool: ToolItem, folder: string) {
   return { icon, label, target, details: text(kind.details), question };
 }
 
+/** Komunikaty Qwen Code, które trafiają się najczęściej. Inne zostają po angielsku. */
+const WARNINGS: [RegExp, string][] = [
+  [/^(Runs|Commands) outside the workspace.*/, 'Ta komenda działa poza folderem sesji.'],
+  [/^Writes outside the workspace.*/, 'Ten plik jest poza folderem sesji.'],
+  [/^Contains command substitution.*/, 'Komenda uruchamia w sobie inną, np. przez $(…). Sprawdź, co naprawdę zrobi.'],
+  [/^Rewriting a commit.*/, 'To zmieni istniejący commit.'],
+  [/^Auto mode[^(]*\((.+)\).*/i, 'Tryb Auto zostawia decyzję Tobie: $1'],
+  [/^Auto mode.*/i, 'Tryb Auto zostawia decyzję Tobie.'],
+];
+
+/** To, co przed wydaniem zgody trzeba wiedzieć oprócz treści działania: gdzie zadziała i co dopisał Qwen Code. */
+export function remarks({ name, input, output }: ToolItem, folder: string) {
+  const directory = typeof input.directory === 'string' ? input.directory : folder;
+  const elsewhere = plainPath(directory).toLowerCase() !== plainPath(folder).toLowerCase();
+  const background = input.is_background === true;
+  const place =
+    elsewhere ? `W folderze ${shortPath(directory, folder)}${background ? ', w tle' : ''}`
+    : background ? 'Działa w tle'
+    : '';
+  // Treść planu widać już wyżej.
+  return { place, note: name === 'exit_plan_mode' ? '' : translate(output) };
+}
+
+function translate(text: string) {
+  const lines: string[] = [];
+  for (const line of text.split('\n')) {
+    const known = WARNINGS.find(([pattern]) => pattern.test(line));
+    const result = known ? line.replace(...known) : line;
+    // O jednym Qwen Code potrafi powiedzieć dwa razy, różnymi słowami.
+    if (!known || !lines.includes(result)) lines.push(result);
+  }
+  return lines.join('\n').trim();
+}
+
+const plainPath = (path: string) => path.replaceAll('/', '\\').replace(/\\$/, '');
+
 /** Ścieżka względem folderu sesji, a poza nim cała. */
 export function shortPath(path: string, folder: string) {
   const full = path.replaceAll('/', '\\');
-  const root = `${folder.replaceAll('/', '\\').replace(/\\$/, '')}\\`;
+  const root = `${plainPath(folder)}\\`;
   return full.toLowerCase().startsWith(root.toLowerCase()) ? full.slice(root.length) : full;
 }
 

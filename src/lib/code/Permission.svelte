@@ -7,7 +7,7 @@
   import { choices } from './permissions';
   import Questions from './Questions.svelte';
   import type { Permission } from './store.svelte';
-  import { describeTool } from './tools';
+  import { describeTool, remarks } from './tools';
 
   interface Props {
     permission: Permission;
@@ -18,6 +18,7 @@
 
   const tool = $derived(permission.tool);
   const { icon, question, target, details } = $derived(describeTool(tool, folder));
+  const { place, note } = $derived(remarks(tool, folder));
   const command = $derived(tool.name === 'run_shell_command');
   const buttons = $derived(choices(tool.name, permission.options));
   const refusal = $derived(permission.options.find(({ kind }) => kind.startsWith('reject'))?.optionId ?? 'cancel');
@@ -36,12 +37,20 @@
     <div class="preview">
       {#if tool.name === 'exit_plan_mode' || tool.name === 'agent'}
         <div class="text"><Markdown text={String(tool.input.plan ?? details)} /></div>
-      {:else if tool.diffs.length > 0}
+      {:else}
+        {#if details && (command || tool.diffs.length === 0)}<Output text={details} {command} />{/if}
         {#each tool.diffs as { oldText, newText }, index (index)}<Diff lines={diffLines(oldText, newText)} />{/each}
-      {:else if details}
-        <Output text={details} {command} />
       {/if}
     </div>
+    {#if place || note}
+      <div class="remarks">
+        {#if place}<p>{place}</p>{/if}
+        {#if note}
+          <!-- Przy komendach i plikach to ostrzeżenia, a gdzie indziej treść samej prośby. -->
+          <p class="note">{#if command || tool.diffs.length > 0}<Icon name="alert" size={16} />{/if}<span>{note}</span></p>
+        {/if}
+      </div>
+    {/if}
     <div class="buttons">
       {#each buttons as { id, label, hint, primary } (id)}
         <button class={primary ? 'primary' : 'secondary'} title={hint} onclick={() => onanswer(id)}>{label}</button>
@@ -90,6 +99,27 @@
   }
   .text {
     padding: 12px 16px;
+  }
+  .remarks {
+    max-height: 24vh;
+    overflow-y: auto;
+    padding: 10px 16px 0;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+  .remarks p {
+    margin: 0;
+  }
+  .note {
+    display: flex;
+    gap: 8px;
+    color: var(--text);
+    white-space: pre-line;
+  }
+  .note > :global(svg) {
+    flex: none;
+    margin-top: 2px;
+    color: var(--danger);
   }
   .buttons {
     display: flex;
