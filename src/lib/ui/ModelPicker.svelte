@@ -97,7 +97,7 @@
   }
   .context button {
     width: auto;
-    padding: 4px 9px;
+    padding: 4px 8px;
   }
   .context button[aria-checked='true'] {
     background: var(--surface-2);
