@@ -33,7 +33,8 @@ pub fn run() {
         })
         .setup(|app| {
             let file = paths::data_dir(app.handle())?.join("chats.db");
-            let db = Db::open(&file).map_err(|error| format!("Nie udało się otworzyć bazy czatów {}: {error}", file.display()))?;
+            let db = Db::open(&file)
+                .map_err(|error| format!("Nie udało się otworzyć bazy czatów {}: {error}", file.display()))?;
             app.manage(Chats::new(db, Ollama::from_env()));
             app.manage(Qwen::default());
             window::create(app)?;

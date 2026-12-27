@@ -148,11 +148,10 @@ mod tests {
         let id = db.add_user_message(chat.id, "", &[image], 1).unwrap().images[0];
 
         let found = image_response(&db, &format!("/{id}"));
-        assert_eq!((found.status(), &found.headers()[header::CONTENT_TYPE], found.body().as_slice()), (
-            StatusCode::OK,
-            &header::HeaderValue::from_static("image/webp"),
-            [1, 2, 3].as_slice()
-        ));
+        assert_eq!(
+            (found.status(), &found.headers()[header::CONTENT_TYPE], found.body().as_slice()),
+            (StatusCode::OK, &header::HeaderValue::from_static("image/webp"), [1, 2, 3].as_slice())
+        );
         for path in ["/", "/999", "/abc", "/../1"] {
             assert_eq!(image_response(&db, path).status(), StatusCode::NOT_FOUND, "{path}");
         }

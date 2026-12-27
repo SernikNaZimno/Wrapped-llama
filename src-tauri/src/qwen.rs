@@ -160,7 +160,9 @@ fn find(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
 
 fn locate(folders: &[PathBuf]) -> Result<Program, String> {
     // Paczka npm uruchamiana wprost przez Node.js, bez pośredniczącego skryptu `qwen.cmd`.
-    if let Some(script) = folders.iter().find_map(|folder| package_script(&folder.join("node_modules/@qwen-code/qwen-code"))) {
+    if let Some(script) =
+        folders.iter().find_map(|folder| package_script(&folder.join("node_modules/@qwen-code/qwen-code")))
+    {
         let node = find(folders, "node.exe").ok_or("Qwen Code potrzebuje Node.js, a nie ma go na tym komputerze.")?;
         return Ok(Program { path: node, args: vec![script.into(), "--acp".into()] });
     }
@@ -226,7 +228,8 @@ impl Process {
         let (alive, ended) = oneshot::channel();
         tokio::spawn(async move {
             let tail = &Tail::default();
-            let messages = read_lines(stdout, move |line| if is_message(&line) { on_message(line) } else { tail.push(&line) });
+            let messages =
+                read_lines(stdout, move |line| if is_message(&line) { on_message(line) } else { tail.push(&line) });
             let errors = read_lines(stderr, |line| tail.push(&line));
             let mut output = pin!(async { tokio::join!(messages, errors) });
             let status = tokio::select! {
@@ -345,7 +348,10 @@ mod tests {
         fs::write(node.join("node.exe"), "").unwrap();
         assert_eq!(
             locate(&folders),
-            Ok(Program { path: node.join("node.exe"), args: vec![package.join("cli-entry.js").into(), "--acp".into()] })
+            Ok(Program {
+                path: node.join("node.exe"),
+                args: vec![package.join("cli-entry.js").into(), "--acp".into()]
+            })
         );
     }
 
@@ -364,7 +370,10 @@ mod tests {
         assert!(message.contains("npm install -g @qwen-code/qwen-code"), "{message}");
         for name in ["qwen.cmd", "qwen.exe"] {
             fs::write(dir.path().join(name), "").unwrap();
-            assert_eq!(locate(&[dir.path().into()]), Ok(Program { path: dir.path().join(name), args: vec!["--acp".into()] }));
+            assert_eq!(
+                locate(&[dir.path().into()]),
+                Ok(Program { path: dir.path().join(name), args: vec!["--acp".into()] })
+            );
         }
     }
 
@@ -376,22 +385,28 @@ mod tests {
             model("gemma3:4b", 131_072, false, true),
         ];
         let variants = variants(&models, &[24_576, 32_768, 65_536]);
-        assert_eq!(variants[1], Variant {
-            id: "wrapped-llama/qwen3.5-9b:32k".into(),
-            model: "qwen3.5:9b".into(),
-            context: 32_768,
-            vision: true
-        });
+        assert_eq!(
+            variants[1],
+            Variant {
+                id: "wrapped-llama/qwen3.5-9b:32k".into(),
+                model: "qwen3.5:9b".into(),
+                context: 32_768,
+                vision: true
+            }
+        );
         let settings = overlay(&variants, "wrapped-llama/mala-1b:32k", "http://127.0.0.1:11434");
         let entries = settings["modelProviders"]["openai"].as_array().unwrap();
         let ids: Vec<_> = entries.iter().map(|entry| entry["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, [
-            "wrapped-llama/qwen3.5-9b:24k",
-            "wrapped-llama/qwen3.5-9b:32k",
-            "wrapped-llama/qwen3.5-9b:64k",
-            "wrapped-llama/mala-1b:24k",
-            "wrapped-llama/mala-1b:32k",
-        ]);
+        assert_eq!(
+            ids,
+            [
+                "wrapped-llama/qwen3.5-9b:24k",
+                "wrapped-llama/qwen3.5-9b:32k",
+                "wrapped-llama/qwen3.5-9b:64k",
+                "wrapped-llama/mala-1b:24k",
+                "wrapped-llama/mala-1b:32k",
+            ]
+        );
         for (entry, context) in entries.iter().zip([24_576, 32_768, 65_536, 24_576, 32_768]) {
             assert_eq!(entry["baseUrl"], "http://127.0.0.1:11434/v1");
             assert_eq!(entry["generationConfig"]["contextWindowSize"], context);
@@ -408,8 +423,12 @@ mod tests {
 
     #[test]
     fn nakladka_pilnuje_zeby_nic_nie_szlo_poza_komputer_ani_w_tle() {
-        let settings = overlay(&variants(&[model("a:1", 0, true, false)], &[32_768]), "wrapped-llama/a-1:32k", "http://x:1");
-        assert_eq!(settings["modelProviders"]["openai"][0]["id"], "wrapped-llama/a-1:32k", "nieznany limit nie blokuje modelu");
+        let settings =
+            overlay(&variants(&[model("a:1", 0, true, false)], &[32_768]), "wrapped-llama/a-1:32k", "http://x:1");
+        assert_eq!(
+            settings["modelProviders"]["openai"][0]["id"], "wrapped-llama/a-1:32k",
+            "nieznany limit nie blokuje modelu"
+        );
         assert_eq!(settings["security"]["auth"], json!({ "selectedType": "openai", "baseUrl": "http://x:1/v1" }));
         assert_eq!(settings["fastModel"], "", "model użytkownika do pobocznych zadań mógłby być w chmurze");
         assert_eq!(settings["privacy"]["usageStatisticsEnabled"], false);
@@ -465,7 +484,10 @@ mod tests {
         }
 
         async fn next(&mut self) -> Event {
-            timeout(Duration::from_secs(5), self.events.recv()).await.expect("nic nie przyszło").expect("koniec zdarzeń")
+            timeout(Duration::from_secs(5), self.events.recv())
+                .await
+                .expect("nic nie przyszło")
+                .expect("koniec zdarzeń")
         }
     }
 
@@ -478,7 +500,10 @@ mod tests {
         let folder = agent.dir.path().to_path_buf();
         for text in ["pierwsza 🦙", "druga"] {
             let settings = folder.join("nakładka.json");
-            assert_eq!(agent.next().await, Event::Message(json!({ "z": text, "key": "ollama", "settings": settings, "cwd": folder })));
+            assert_eq!(
+                agent.next().await,
+                Event::Message(json!({ "z": text, "key": "ollama", "settings": settings, "cwd": folder }))
+            );
         }
     }
 
@@ -525,7 +550,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let marker = dir.path().join("zyje.txt");
         // Dziecko (drugi cmd) co chwilę dopisuje do pliku, dopóki żyje.
-        fs::write(dir.path().join("dziecko.cmd"), "@for /L %%i in (1,1,200) do @(echo x>>zyje.txt & ping -n 1 -w 50 127.0.0.1 >nul)").unwrap();
+        fs::write(
+            dir.path().join("dziecko.cmd"),
+            "@for /L %%i in (1,1,200) do @(echo x>>zyje.txt & ping -n 1 -w 50 127.0.0.1 >nul)",
+        )
+        .unwrap();
         fs::write(dir.path().join("rodzic.cmd"), r"@cmd /C .\dziecko.cmd").unwrap();
         let mut parent = std::process::Command::new("cmd")
             .args(["/C", r".\rodzic.cmd"])

@@ -45,7 +45,11 @@ impl fmt::Display for Error {
 
 impl From<reqwest::Error> for Error {
     fn from(error: reqwest::Error) -> Self {
-        if error.is_connect() || error.is_timeout() { Self::Offline } else { Self::Broken(error.without_url().to_string()) }
+        if error.is_connect() || error.is_timeout() {
+            Self::Offline
+        } else {
+            Self::Broken(error.without_url().to_string())
+        }
     }
 }
 
@@ -173,7 +177,8 @@ impl Ollama {
             .into_iter()
             .filter(|tag| !tag.name.starts_with(VARIANTS))
             .filter_map(|tag| {
-                let can = |name: &str| tag.capabilities.as_ref().is_some_and(|list| list.iter().any(|item| item == name));
+                let can =
+                    |name: &str| tag.capabilities.as_ref().is_some_and(|list| list.iter().any(|item| item == name));
                 // Starsze wersje Ollamy nie podają możliwości modelu; wtedy zakładamy samą rozmowę.
                 (tag.capabilities.is_none() || can("completion")).then(|| Model {
                     vision: can("vision"),
@@ -276,7 +281,9 @@ fn base_url(host: Option<&str>) -> String {
     let address = rest.split('/').next().unwrap_or_default();
     let (name, port) = match address.rsplit_once(':') {
         // W samym adresie IPv6 ostatni dwukropek nie oddziela portu.
-        Some((name, port)) if !name.contains(':') || name.ends_with(']') => (name, port.parse().unwrap_or(default_port)),
+        Some((name, port)) if !name.contains(':') || name.ends_with(']') => {
+            (name, port.parse().unwrap_or(default_port))
+        }
         _ => (address, default_port),
     };
     // Adres „słuchaj wszędzie” ma sens dla serwera, nie dla klienta.
@@ -311,8 +318,10 @@ impl Launcher {
 }
 
 fn install_folders() -> Vec<PathBuf> {
-    let mut folders: Vec<PathBuf> =
-        std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Programs/Ollama")).into_iter().collect();
+    let mut folders: Vec<PathBuf> = std::env::var_os("LOCALAPPDATA")
+        .map(|local| PathBuf::from(local).join("Programs/Ollama"))
+        .into_iter()
+        .collect();
     folders.extend(std::env::var_os("PATH").iter().flat_map(std::env::split_paths));
     folders
 }
@@ -650,7 +659,10 @@ mod tests {
         let server = serve("200 OK", vec![tags.to_string().into_bytes()], Ending::Close).await;
         let models = Ollama::new(server.base).models().await.unwrap();
 
-        assert_eq!(models.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(), ["qwen3.5:9b", "stary-format:latest"]);
+        assert_eq!(
+            models.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(),
+            ["qwen3.5:9b", "stary-format:latest"]
+        );
         assert_eq!(
             models[0],
             Model {

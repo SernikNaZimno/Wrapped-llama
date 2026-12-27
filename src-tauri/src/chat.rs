@@ -326,7 +326,10 @@ mod tests {
     }
 
     async fn next(events: &mut UnboundedReceiver<ChatEvent>) -> ChatEvent {
-        timeout(Duration::from_secs(10), events.recv()).await.expect("brak zdarzenia przez 10 s").expect("koniec zdarzeń")
+        timeout(Duration::from_secs(10), events.recv())
+            .await
+            .expect("brak zdarzenia przez 10 s")
+            .expect("koniec zdarzeń")
     }
 
     async fn end(events: &mut UnboundedReceiver<ChatEvent>) -> Message {
@@ -342,10 +345,10 @@ mod tests {
         let Setup { _dir, chats, .. } = setup(vec![line("Dzień "), line("dobry"), DONE.into()], Ending::Close).await;
         let (started, mut events) = ask(&chats, question(None, "Cześć!"));
         assert_eq!((started.chat.title.as_str(), started.chat.model.as_str()), ("Cześć!", "qwen"));
-        assert_eq!(started.messages.iter().map(|m| (m.role, m.status)).collect::<Vec<_>>(), [
-            (Role::User, Status::Done),
-            (Role::Assistant, Status::Streaming),
-        ]);
+        assert_eq!(
+            started.messages.iter().map(|m| (m.role, m.status)).collect::<Vec<_>>(),
+            [(Role::User, Status::Done), (Role::Assistant, Status::Streaming),]
+        );
 
         assert_eq!(next(&mut events).await, ChatEvent::Delta { content: "Dzień ".into(), thinking: String::new() });
         let reply = end(&mut events).await;
