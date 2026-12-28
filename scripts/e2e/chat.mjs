@@ -1,6 +1,6 @@
 // Sprawdza czat w prawdziwym oknie na atrapie Ollamy: node scripts/e2e/chat.mjs
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { closeSync, constants, openSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { OUT, sleep } from './app.mjs';
@@ -247,6 +247,24 @@ await step('po nagłym zamknięciu zostaje część odpowiedzi', async () => {
   await replies().getByText('słowo10 ').waitFor();
   await replies().getByText('Zatrzymano').waitFor();
   assert.equal(await button('Zatrzymaj').count(), 0);
+});
+
+await step('start czeka, aż zabita aplikacja zwolni swój folder', async () => {
+  await test.app.kill();
+  // Ten plik trzyma przeglądarka okna. Na obciążonym komputerze kończy się ona później, niż wstaje nowa aplikacja.
+  const file = path.join(dataDir, 'webview', 'EBWebView', 'lockfile');
+  const UV_FS_O_EXLOCK = 0x10000000; // Bez współdzielenia, tak jak otwiera go przeglądarka.
+  let lock;
+  await eventually('wolny folder po zabitej aplikacji', () => {
+    try {
+      return (lock = openSync(file, constants.O_RDWR | constants.O_CREAT | UV_FS_O_EXLOCK));
+    } catch {
+      return false;
+    }
+  });
+  setTimeout(() => closeSync(lock), 1500);
+  await test.start(options);
+  await chat('Bardzo powoli').waitFor();
 });
 
 await test.end();

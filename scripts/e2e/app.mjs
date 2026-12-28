@@ -64,8 +64,22 @@ export async function launch({ dataDir, env = {}, exe = EXE }) {
   child.stdout.on('data', (data) => (output += data));
   child.stderr.on('data', (data) => (output += data));
   const exited = new Promise((resolve) => child.once('exit', resolve));
+  /** Nagłe zakończenie, jak po awarii. */
+  const kill = () => {
+    try {
+      execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
+    } catch {}
+    return exited;
+  };
 
-  const browser = await until('okno aplikacji', () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 25_000);
+  // Aplikacja, która nie może wystartować, pisze powód i czeka z komunikatem, aż ktoś go zamknie.
+  const refused = () => output.includes('Nie udało się');
+  const connect = () => refused() || chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  const browser = await until('okno aplikacji', connect, 25_000).catch(() => null);
+  if (!browser || refused()) {
+    await kill();
+    throw new Error(`Aplikacja nie otworzyła okna w ${Date.now() - startedAt} ms: ${output.trim() || 'bez wyjaśnienia'}`);
+  }
   // Na świeżym profilu okno przez chwilę pokazuje about:blank.
   const page = await until(
     'strona',
@@ -91,14 +105,8 @@ export async function launch({ dataDir, env = {}, exe = EXE }) {
         execFileSync('taskkill', ['/PID', String(child.pid)], { stdio: 'ignore' });
       } catch {}
       const done = await Promise.race([exited.then(() => true), sleep(5000)]);
-      if (!done) await this.kill();
+      if (!done) await kill();
     },
-    /** Nagłe zakończenie, jak po awarii. Dopóki stary proces żyje, następny nie otworzy okna. */
-    kill() {
-      try {
-        execFileSync('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-      } catch {}
-      return exited;
-    },
+    kill,
   };
 }

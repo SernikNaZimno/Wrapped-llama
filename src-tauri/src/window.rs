@@ -1,6 +1,7 @@
 //! Główne okno: tworzenie, pokazanie po narysowaniu i kolor paska tytułu.
 
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use tauri::plugin::TauriPlugin;
 use tauri::webview::Color;
@@ -10,6 +11,11 @@ use tauri_plugin_window_state::StateFlags;
 use crate::paths;
 
 const LABEL: &str = "main";
+/// Błąd „żądane zasoby są w użyciu”: przeglądarka po poprzednim oknie trzyma jeszcze folder danych.
+const BUSY: &str = "0x800700AA";
+/// Tyle czekamy, aż go zwolni. Zwykle trwa to ułamek sekundy, ale po nagle zabitej aplikacji,
+/// na mocno obciążonym komputerze, zdarzało się 11 sekund.
+const PATIENCE: Duration = Duration::from_secs(20);
 
 /// Te same kolory co `--bg-side` i `--text-2` w app.css.
 struct Palette {
@@ -34,19 +40,31 @@ pub fn state_plugin() -> TauriPlugin<Wry> {
     plugin.build()
 }
 
-pub fn create(app: &App) -> tauri::Result<()> {
-    let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
+fn builder(app: &App) -> WebviewWindowBuilder<'_, Wry, App> {
+    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
         .title("Wrapped llama")
         .inner_size(1180.0, 800.0)
         .min_inner_size(560.0, 420.0)
         // Pliki upuszczone na okno odbiera interfejs, a nie Tauri.
         .disable_drag_drop_handler()
         .visible(false);
-    if let Some(dir) = paths::override_dir() {
+    match paths::override_dir() {
         // Kopia testowa nie zabiera fokusu temu, kto akurat pracuje przy komputerze.
-        builder = builder.data_directory(dir.join("webview")).focused(false);
+        Some(dir) => builder.data_directory(dir.join("webview")).focused(false),
+        None => builder,
     }
-    let window = builder.build()?;
+}
+
+pub fn create(app: &App) -> tauri::Result<()> {
+    let deadline = Instant::now() + PATIENCE;
+    let window = loop {
+        match builder(app).build() {
+            Err(error) if error.to_string().contains(BUSY) && Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(250));
+            }
+            result => break result?,
+        }
+    };
     paint(&window, window.theme().unwrap_or(Theme::Light));
 
     let painted = window.clone();
